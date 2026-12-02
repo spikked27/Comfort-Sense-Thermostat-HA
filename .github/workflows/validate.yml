@@ -32,7 +32,7 @@ jobs:
         run: python -c "import importlib.resources as r, json, subprocess, sys; deps=json.loads(r.files('homeassistant.components.frontend').joinpath('manifest.json').read_text())['requirements']; subprocess.check_call([sys.executable,'-m','pip','install',*deps])"
       - run: python scripts/run_ha_tests.py ha_tests -v
   console:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
