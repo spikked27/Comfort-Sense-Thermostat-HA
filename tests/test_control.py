@@ -146,6 +146,33 @@ class ControlTests(unittest.TestCase):
         self.assertTrue(all(length >=300 for length in lengths))
         self.assertAlmostEqual(sum(lengths)/24000,0.05,delta=0.015)
 
+    def test_new_request_replans_after_off_dwell_and_repays_minimum_pulse(self):
+        r=control.Relay()
+        self.assertFalse(r.decide(0,.1,False))
+        self.assertFalse(r.decide(600,.2,False))  # old window still waiting
+        r.replan(600,wake=True)
+        self.assertTrue(r.decide(600,.2,False))
+        self.assertEqual(r.changed,0)  # replan did not restart/bypass dwell
+        self.assertEqual(r.credit,-60)
+        on=True;transitions=[(600,True)];heat=0
+        for t in range(630,24600,30):
+            wanted=r.decide(t,.2,on)
+            if wanted!=on:transitions.append((t,wanted))
+            on=wanted;heat+=30*on
+        self.assertAlmostEqual(heat/24000,.2,delta=.025)
+        for a,b in zip(transitions,transitions[1:]):self.assertGreaterEqual(b[0]-a[0],300)
+
+    def test_reserved_minimum_pulse_survives_startup_off_protection(self):
+        r=control.Relay()
+        self.assertFalse(r.decide(0,.25,False))
+        self.assertTrue(r.decide(300,.25,False))
+        r.observe(300,True)
+        self.assertTrue(r.decide(599,.25,True))
+        self.assertFalse(r.decide(600,.25,True))
+        r.replan(601,wake=True)
+        self.assertFalse(r.decide(601,1,False,force_off=True))
+        self.assertFalse(r.wake)
+
     def test_unreachable_deadline_is_bounded_and_reported(self):
         model=learning.ThermalModel(0.5,0.1,0,1800,0,1,0,500)
         plan=control.deadline_plan(0,3600,3600,20,22,model,0)

@@ -13,7 +13,7 @@ def validate(config):
         ("comfort_temperature", 5, 27), ("away_temperature", 5, 27), ("boost_temperature", 5, 27),
         ("occupancy_margin",0,100),
         ("room_buffer",0,10), ("morning_target",5,27), ("morning_duration",1,240),
-        ("sleep_temperature", 5, 27), ("boost_minutes", 1, 240),
+        ("sleep_temperature", 5, 27), ("boost_minutes", 1, 240), ("manual_hold_minutes",1,1440),
         ("occupancy_rise_minutes", 1, 60), ("occupancy_decay_minutes", 1, 180),
         ("away_delay_minutes", 0, 180), ("sensor_timeout_minutes", 5, 1440),
         ("min_on_seconds", 30, 3600), ("min_off_seconds", 30, 3600),

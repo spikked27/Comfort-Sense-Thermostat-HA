@@ -94,7 +94,7 @@ it is not yet included in the default HACS catalog.
 | **Room and Average temperature sensors** | Readings, learning status and excluded sensors. |
 | **Heat demand and Control status** | Understanding heat requests and Shadow behavior. |
 
-The thermostat dial sets one **comfort target**, carried across Auto, pinned rooms and Average. Away uses its configured target and the dedicated Average controller. Boost expires automatically. In the sidebar console, presets and Average PID are under **Preferences**, and relay limits are under **Heating → Protection & cycling**. The native **Configure → Advanced** flow remains available.
+The thermostat dial starts a **temporary Manual hold**, one hour by default, carried across Auto, pinned rooms and Average. Saved preset temperatures stay unchanged. The original preset and current native schedule resume at expiry; selecting a preset or Off ends the hold. Adjust the duration under device **Configuration** or **Preferences → Preset behavior**. Away uses its configured target and dedicated Average controller. Boost expires automatically. Relay limits are under **Heating → Protection & cycling**; the native **Configure → Advanced** flow remains available.
 
 For morning warm-up, create a **Schedule helper** using HA's weekly time-block
 editor, then connect it under **Comfort Sense → Configure → Scheduling**. Choose

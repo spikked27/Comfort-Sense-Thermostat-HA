@@ -179,6 +179,72 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.advance(1201);await self.r.tick()
         self.assertEqual(self.r.target_temperature,18)
 
+    async def test_manual_hold_preserves_presets_and_expires_to_sleep(self):
+        await self.r.change(mode="heat",preset="sleep")
+        presets={k:self.r.config[k] for k in ("comfort_temperature","away_temperature","sleep_temperature","boost_temperature")}
+        await self.r.start_manual_hold(23)
+        self.assertEqual(self.r.target_temperature,23)
+        self.assertEqual(self.r.target_origin,"Manual hold")
+        self.assertEqual(self.r.preset,"sleep")
+        self.assertEqual({k:self.r.config[k]for k in presets},presets)
+        self.assertEqual(self.r.comfort_temperature,21)
+        self.advance(3600);await self.r.tick()
+        self.assertFalse(self.r.manual_active())
+        self.assertEqual(self.r.target_temperature,presets["sleep_temperature"])
+
+    async def test_manual_increase_starts_a_protected_pulse_mid_window(self):
+        self.r.mode="heat";self.r.source="a"
+        await self.r.tick()
+        self.assertFalse(self.r.proposed)
+        self.advance(600)
+        await self.r.start_manual_hold(21.1)
+        self.assertTrue(self.r.proposed)
+        self.assertEqual(self.r.comfort_temperature,21)
+        self.assertEqual(self.r.manual_until,self.now.timestamp()+3600)
+
+    async def test_manual_hold_restores_original_deadline_and_off_cancels(self):
+        await self.r.change(mode="heat",preset="away")
+        await self.r.start_manual_hold(23)
+        until=self.r.manual_until;saved=self.r.saved()
+        self.advance(600)
+        self.r=runtime.Runtime(self.hass,self.entry);self.r.store.data=saved
+        await self.r.start()
+        self.assertEqual(self.r.manual_until,until)
+        self.assertEqual(self.r.target_temperature,23)
+        self.assertEqual(self.r.preset,"away")
+        self.assertFalse(self.r.proposed)  # restart gets a fresh minimum off time
+        await self.r.change(mode="off")
+        self.assertIsNone(self.r.manual_temperature)
+        self.assertEqual(self.r.store.data["manual_hold"]["until"],0)
+
+    async def test_explicit_preset_cancels_hold_and_native_schedule_resumes(self):
+        self.r.mode="heat"
+        self.r.config["schedules"]=[{"id":"week","entity_id":"","name":"Weekly","source":"Average","target":22,"preheat":False,"priority":0,"data_temperature_unit":"°C","weekly":{"sunday":[{"from":"00:00:00","to":"23:59:59"}]}}]
+        await self.r.start_manual_hold(23)
+        self.assertEqual(self.r.target_temperature,23)
+        self.assertEqual(self.r.schedule_plans,[])
+        await self.r.change(preset="comfort")
+        self.assertFalse(self.r.manual_active())
+        self.assertEqual(self.r.target_temperature,22)
+
+    async def test_legacy_dial_override_migrates_to_hold_not_comfort_preset(self):
+        self.r.store.data={"control_signature":self.r.control_signature(),"mode":"heat","preset":"comfort","comfort_temperature":23}
+        await self.r.start()
+        self.assertEqual(self.r.comfort_temperature,21)
+        self.assertEqual(self.r.target_temperature,23)
+        self.assertTrue(self.r.manual_active())
+
+    async def test_bad_or_expired_holds_cannot_restore_heat_request(self):
+        for hold in ([1],{"temperature":23,"until":self.now.timestamp()-1},
+                     {"temperature":float("nan"),"until":self.now.timestamp()+600},
+                     {"temperature":23,"until":self.now.timestamp()+90000}):
+            r=runtime.Runtime(self.hass,self.entry)
+            r.store.data={"control_signature":r.control_signature(),"mode":"heat","preset":"comfort","preset_storage_version":1,"manual_hold":hold}
+            await r.start()
+            self.assertFalse(r.manual_active())
+            self.assertEqual(r.target_temperature,21)
+            await r.stop()
+
     async def test_missing_outdoor_does_not_invent_training_data(self):
         self.set("sensor.outdoor","unavailable")
         await self.r.tick()

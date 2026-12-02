@@ -118,3 +118,8 @@ edits. New selections must match the expected entity type.
 Saving may reload this thermostat and enforce a fresh minimum off time. Existing
 room IDs, entity preferences and compatible learned models remain intact. Other
 integrations, external schedules and hardware are not changed by opening the page.
+
+Temperature adjustments in the thermostat dialog or dashboard select a temporary
+**Manual** hold. Overview shows its end time. Change the default one-hour duration
+under **Preferences → Preset behavior** or the device Configuration section. Saved
+preset tiles remain unchanged; choosing a preset ends the hold.

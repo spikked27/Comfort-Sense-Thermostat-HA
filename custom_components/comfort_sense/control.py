@@ -183,15 +183,24 @@ class Relay:
     changed: float | None = None
     observed: bool | None = None
     start: float | None = None
+    wake: bool = False
 
     def observe(self, now, on):
         if self.observed is None or self.observed != on:
             self.changed = now
             self.observed = on
 
+    def replan(self, now, wake=False):
+        """Replace the old target's budget without resetting observed dwell."""
+        self.start = None
+        self.credit = 0.0
+        self.pulse_end = now
+        self.wake = wake
+
     def decide(self, now, duty, on, force_off=False):
         self.observe(now, on)
         if force_off:
+            self.wake = False
             self.credit = 0.0
             self.pulse_end = now
             self.start = now
@@ -204,13 +213,17 @@ class Relay:
         if now - self.start >= self.window:
             self.start = now
             self.credit = min(self.credit + clamp(duty) * self.window, 2 * self.window)
-            if self.credit >= self.min_on:
-                length = min(self.credit, self.window)
+            if self.credit >= self.min_on or self.wake and duty > 0:
+                length = min(max(self.credit, self.min_on), self.window)
                 # Avoid an off interval shorter than min_off inside the window.
                 if self.window - length < self.min_off:
                     length = self.window
                 self.credit -= length
-                self.pulse_end = now + length
+                # Reserve a full pulse after the remaining off protection;
+                # otherwise a minimum pulse can expire before it may start.
+                begin = now if on else max(now, self.changed + self.min_off)
+                self.pulse_end = begin + length
+            self.wake = False
         wanted = now < self.pulse_end and duty > 0
         if wanted != on and now - self.changed < (self.min_on if on else self.min_off):
             return on

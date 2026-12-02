@@ -17,6 +17,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     runtime=hass.data[DOMAIN][entry.entry_id]
     entities=[SettingNumber(runtime,"occupancy_margin","Occupancy grouping tolerance",0,100,1,"%")]
     entities.append(SettingNumber(runtime,"room_buffer","Room protection buffer",0,10,0.1,delta=True))
+    entities.append(SettingNumber(runtime,"manual_hold_minutes","Manual hold duration",1,1440,1,"min"))
     for preset in ("comfort","away","sleep","boost"):
         entities.append(SettingNumber(runtime,preset+"_temperature","Temperature Preset "+preset.title(),5,27,0.1,temperature=True))
     for key,low,high,step in [("kp",0,2,0.01),("ki",0,0.001,0.000001),("kd",0,3600,1)]:

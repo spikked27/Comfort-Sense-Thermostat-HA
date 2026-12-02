@@ -1,0 +1,41 @@
+name: Release
+on:
+  workflow_run:
+    workflows: [Validate]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/build_release.py
+      - name: Publish the tested version once
+        shell: bash
+        run: |
+          set -euo pipefail
+          CURRENT_SHA=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [[ "$CURRENT_SHA" != "$TESTED_SHA" ]]; then
+            echo 'A newer main commit exists; leaving publication to its checks.'
+            exit 0
+          fi
+          VERSION=$(python -c 'import json,re; v=json.load(open("custom_components/comfort_sense/manifest.json"))["version"]; assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+a[0-9]+",v); print(v)')
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo 'This version is already published; its release is preserved.'
+            exit 0
+          fi
+          python -c 'from pathlib import Path; import json; v=json.load(open("custom_components/comfort_sense/manifest.json"))["version"]; text=Path("CHANGELOG.md").read_text(); section=text.split("## "+v+"\n",1)[1].split("\n## ",1)[0].strip(); Path("release-notes.md").write_text(section+"\n")'
+          gh release create "$TAG" "comfort_sense-$VERSION.zip" --target "$TESTED_SHA" --prerelease --title "Comfort Sense $VERSION" --notes-file release-notes.md
