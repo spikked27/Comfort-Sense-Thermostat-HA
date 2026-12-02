@@ -138,7 +138,8 @@ def snapshot(hass):
         if external:issue("warning","External schedules connected",f"{len(external)} Scheduler schedules also change this thermostat. Review preset timing and boost duration.","schedules")
         entries.append({"entry_id":entry.entry_id,"revision":revision(config),"name":config["name"],"config":converted(config,unit,True),
             "climate_entity":climate,"issues":issues,"rooms":rooms,"external_schedules":external,
-            "live":{"mode":runtime.mode if runtime else "off","preset":runtime.preset if runtime else "comfort",
+            "live":{"mode":runtime.mode if runtime else "off","preset":("manual" if runtime.manual_active() else runtime.preset) if runtime else "comfort",
+                "manual_until":runtime.manual_until if runtime and runtime.manual_active() else None,
                 "target_origin":runtime.target_origin if runtime else "Not loaded",
                 "source":runtime.active_source if runtime else "Unavailable","reason":runtime.reason if runtime else "Not loaded",
                 "temperature":display_temperature(runtime.current_temperature,unit) if runtime and runtime.current_temperature is not None else None,

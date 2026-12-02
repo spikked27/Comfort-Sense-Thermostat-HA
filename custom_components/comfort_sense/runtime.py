@@ -53,6 +53,9 @@ class Runtime:
         self.relay = Relay(self.config["pwm_seconds"], self.config["min_on_seconds"], self.config["min_off_seconds"])
         self.mode, self.preset, self.source = "off", "comfort", "Auto"
         self.boost_until = 0.0
+        self.manual_temperature = None
+        self.manual_until = 0.0
+        self.control_request = False
         self.absent_since = None
         self.last_tick = self.last_sample = self.last_fit = self.last_save = 0.0
         self.force_tick = False
@@ -96,12 +99,32 @@ class Runtime:
             self.source = "Auto"
         self.targets = {k: float(v) for k, v in saved.get("targets", {}).items()
                         if k in self.pids and math.isfinite(float(v)) and 5 <= float(v) < self.config["max_temperature"]}
+        now = dt_util.utcnow().timestamp()
         previous = saved.get("comfort_temperature")
         if previous is None:
             previous = next((self.targets[r["id"]] for r in self.rooms if r["id"] in self.targets), self.comfort_temperature)
-        if isinstance(previous,(int,float)) and math.isfinite(previous) and 5 <= previous < self.config["max_temperature"]:
+        valid_previous = isinstance(previous,(int,float)) and math.isfinite(previous) and 5 <= previous < self.config["max_temperature"]
+        if valid_previous and (("comfort_temperature" not in saved and self.targets) or
+            saved.get("preset_storage_version") == 1 and saved.get("configured_comfort_temperature") == self.config["comfort_temperature"]):
             self.comfort_temperature = previous
-        now = dt_util.utcnow().timestamp()
+        if saved.get("control_signature") == self.control_signature():
+            if saved.get("preset_storage_version") == 1:
+                hold = saved.get("manual_hold")
+                if not isinstance(hold,dict): hold = {}
+                target, until = hold.get("temperature"), hold.get("until")
+                if (isinstance(target,(int,float)) and math.isfinite(target)
+                    and 5 <= target <= min(27,self.config["max_temperature"]-.1)
+                    and isinstance(until,(int,float)) and math.isfinite(until)
+                    and now < until <= now + 86400):
+                    self.manual_temperature, self.manual_until = target, until
+            elif (self.mode == "heat" and self.preset == "comfort"
+                  and isinstance(previous,(int,float)) and math.isfinite(previous)
+                  and 5 <= previous < self.config["max_temperature"]
+                  and abs(previous-self.comfort_temperature) > .001):
+                # Old dial edits changed the runtime-only Comfort value. Keep
+                # the requested temperature temporarily, not as a preset edit.
+                self.manual_temperature = previous
+                self.manual_until = now + self.config["manual_hold_minutes"] * 60
         self.morning.restore(saved.get("morning",{}),now)
         if saved.get("signatures",{})=={r["id"]:self.signature(r) for r in self.plants}:
             self.arrivals.restore(saved.get("arrival_corrections",{}))
@@ -141,6 +164,16 @@ class Runtime:
 
     def control_signature(self):
         return [self.config["heater"],self.config["shadow"]]
+
+    def manual_active(self, now=None):
+        now = dt_util.utcnow().timestamp() if now is None else now
+        return self.manual_temperature is not None and now < self.manual_until
+
+    async def start_manual_hold(self, temperature):
+        if not isinstance(temperature,(int,float)) or not math.isfinite(temperature) or not 5 <= temperature <= min(27,self.config["max_temperature"]-.1):
+            raise ValueError("Manual target outside supported range")
+        await self.change(manual_temperature=temperature,
+                          manual_until=dt_util.utcnow().timestamp()+self.config["manual_hold_minutes"]*60)
 
     def primary_controller(self):
         members=sorted(r["id"] for r in self.rooms if self.room_data.get(r["id"],{}).get("weight",0)>0)
@@ -235,7 +268,7 @@ class Runtime:
         return context
 
     def limiting_condition(self):
-        if self.reason not in ("Room control","Away average","Scheduled comfort","Schedule preheat"):
+        if self.reason not in ("Room control","Away average","Scheduled comfort","Schedule preheat","Manual hold"):
             return self.reason
         elapsed=self.last_tick-self.relay.changed if self.relay.changed is not None else 0
         if self.actual is False and not self.proposed and self.duty>0:
@@ -333,7 +366,7 @@ class Runtime:
         local=dt_util.as_local(dt_util.utc_from_timestamp(now))
         alarm=self.morning.window(self.config,self.hass.states,now,local.tzinfo)
         self.schedule_status["morning_alarm"]=self.morning.status
-        if away or self.preset=="boost":
+        if away or self.preset=="boost" or self.manual_active(now):
             self.schedule_plans=[]
             self.preheat_latches.clear()
             return []
@@ -409,6 +442,7 @@ class Runtime:
             if self.last_tick and dt < 1 and not self.force_tick:
                 return
             self.force_tick=False
+            previous_target, previous_source = self.target_temperature, self.active_source
             self.last_tick = now
             await self.refresh_schedules(now)
             state = self.hass.states.get(self.config["heater"])
@@ -425,6 +459,10 @@ class Runtime:
             auto_away = self.absent_since is not None and now-self.absent_since >= self.config["away_delay_minutes"]*60
             if self.preset == "boost" and now >= self.boost_until:
                 self.preset = "comfort"
+            if self.manual_temperature is not None and now >= self.manual_until:
+                self.manual_temperature = None
+                self.manual_until = 0.0
+                self.save_later()
             away = self.preset == "away" or auto_away
             self.room_data = {}
             valid, scores = [], {}
@@ -449,6 +487,8 @@ class Runtime:
                     target = self.config["sleep_temperature"]
                 elif self.preset == "boost":
                     target = self.config["boost_temperature"]
+                if self.manual_active(now):
+                    target = self.manual_temperature
                 self.room_data[rid] = {"temperature": temperature, "target": target,
                     "occupancy": scores[rid], "occupied": occupied, "schedule": {"active":False},
                     "excluded_sensors": [e for e,v in values.items() if v is None],
@@ -463,7 +503,7 @@ class Runtime:
             if self.preset == "sleep" and self.config["sleep_room"] and not away:
                 source = self.config["sleep_room"]
             scheduled=self.plan_schedules(now,valid,scores,away)
-            self.target_origin=("Away · home presence" if away and self.preset!="away" else "Away preset" if away
+            self.target_origin=("Manual hold" if self.manual_active(now) else "Away · home presence" if away and self.preset!="away" else "Away preset" if away
                 else " + ".join(p["name"] for p in scheduled) if scheduled else self.preset.title()+" preset")
             scheduled_rooms=[]
             if scheduled:
@@ -490,7 +530,7 @@ class Runtime:
             self.active_source = "Average" if average_control and selected else " + ".join(r["name"] for r in self.rooms if r["id"] in selected) if selected else "Unavailable"
             self.current_temperature = sum(self.room_data[rid]["temperature"] * w for rid,w in selected.items()) if selected else None
             self.target_temperature = sum(self.room_data[rid]["target"] * w for rid,w in selected.items()) if selected else self.comfort_temperature
-            reason = "Away average" if away else ("Schedule preheat" if any(p["phase"]=="preheat" for p in scheduled)
+            reason = "Manual hold" if self.manual_active(now) else "Away average" if away else ("Schedule preheat" if any(p["phase"]=="preheat" for p in scheduled)
                 else "Scheduled comfort") if scheduled else "Room control"
             self.guard_data = {}
             for room in self.rooms:
@@ -654,6 +694,14 @@ class Runtime:
                 if protective>self.duty:
                     self.duty=protective
                     reason="Cold room protection: " + ", ".join(cold_demands)
+            if self.control_request or previous_target is not None and (abs(self.target_temperature-previous_target) > .001
+                                               or previous_source != self.active_source):
+                # A genuinely cold new target may borrow one minimum pulse.
+                # The negative credit is repaid in later windows, not added heat.
+                wake = (self.actual is False and self.current_temperature is not None
+                        and self.target_temperature-self.current_temperature >= .3)
+                self.relay.replan(now, wake=wake)
+            self.control_request = False
             self.proposed = self.relay.decide(now, self.duty, bool(self.actual), force_off=forced)
             self.reason = reason
             # Only learn timing corrections from uninterrupted, real, learned-model control.
@@ -717,6 +765,9 @@ class Runtime:
         return {"mode":self.mode,"control_signature":self.control_signature(),
                 "pid_memory":self.pid_memory_snapshot(),
                 "preset": self.preset, "source": self.source, "comfort_temperature":self.comfort_temperature,
+                "preset_storage_version":1,
+                "configured_comfort_temperature":self.config["comfort_temperature"],
+                "manual_hold":{"temperature":self.manual_temperature,"until":self.manual_until},
                 "morning":self.morning.saved(),"arrival_corrections":self.arrivals.corrections,
                 "models": {k:v.to_dict() for k,v in self.models.items()},
                 "samples": {k:[asdict(s) for s in v] for k,v in self.samples.items()},
@@ -727,6 +778,11 @@ class Runtime:
         self.store.async_delay_save(self.saved, 30)
 
     async def change(self, **changes):
+        if "manual_temperature" in changes or changes.get("mode") == "heat" and self.mode != "heat":
+            self.control_request = True
+        if changes.get("mode") == "off" or "preset" in changes:
+            self.manual_temperature = None
+            self.manual_until = 0.0
         for key, value in changes.items():
             setattr(self, key, value)
         if changes.get("mode")=="off":
@@ -736,7 +792,7 @@ class Runtime:
             self.pending_pid_memory=None
             self.memory_restore_status="Cleared by source or preset change"
         self.force_tick = True  # act immediately without inventing occupancy time
-        if "mode" in changes:
+        if any(k in changes for k in ("mode", "preset", "manual_temperature", "manual_until")):
             # Persist explicit Off/Heat immediately, including before an unexpected restart.
             try:
                 await self.store.async_save(self.saved())

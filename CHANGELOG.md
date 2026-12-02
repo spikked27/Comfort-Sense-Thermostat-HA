@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.2a1
+
+- Thermostat dial changes start a temporary Manual hold (one hour by default) and preserve every saved preset temperature. Change the duration in Configuration or Preferences.
+- Preserve the original hold deadline across restart; resume the underlying preset and native schedules at expiry. Selecting a preset or Off cancels the hold.
+- Migrate a legacy Comfort dial override into a one-time hold while retaining the configured Comfort preset.
+- Replan PWM when a target or room source changes. A cold new request can borrow one minimum pulse and repay its duty budget in later cycles. Minimum on/off times and all safety limits remain authoritative.
+- Reserve a full minimum run after off protection so an allocated pulse cannot expire before heating is allowed to begin.
+- Publish alpha releases from the exact main commit only after validation passes. Restart HA after updating to activate the Python changes.
+
 ## 0.8.1a1
 
 - Preserve expanded and collapsed sections during live HA state updates, periodic refreshes, settings edits and tab navigation.

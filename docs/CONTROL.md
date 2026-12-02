@@ -196,3 +196,21 @@ Auto group is not forced back to the old group.
 No grace setting is required. Waiting never replays a pulse or bypasses relay
 availability, off confirmation or minimum-off time. Heat/Off intent and learned
 models remain independent of the optional PID bias recovery.
+
+## Temporary manual temperature holds
+
+Changing the thermostat dial selects Manual for one hour by default; it does not
+edit Comfort, Away, Sleep or Boost temperatures. Manual hold duration is adjustable
+from 1 to 1,440 minutes under device Configuration or Preferences → Preset behavior.
+The hold follows the existing room-source policy while temporarily pausing native
+schedule and alarm targets. Its original deadline survives a restart. At expiry,
+the current preset and schedule are evaluated again; missed schedule blocks are
+not replayed. Selecting a preset or Off cancels the hold. Explicit external
+Scheduler preset actions also supersede a hold.
+
+A target/source change replans the PWM budget immediately. If a new request is at
+least 0.3°C below target and the final protected PID demand is positive, it can
+borrow one minimum run; that debt reduces later allocations. Ordinary small
+demands still accumulate. Every start respects confirmed minimum off time, and
+every normal stop respects minimum on time. Absolute/room protection and explicit
+Off retain priority. Startup reserves a pulse after the remaining off delay.

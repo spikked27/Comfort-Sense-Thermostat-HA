@@ -13,7 +13,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
-    _attr_preset_modes = ["comfort", "away", "sleep", "boost"]
+    _attr_preset_modes = ["comfort", "away", "sleep", "boost", "manual"]
     _attr_supported_features = (ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
                                 | ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF)
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
@@ -35,7 +35,7 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
         return HVACAction.HEATING if self.runtime.actual else HVACAction.IDLE
 
     @property
-    def preset_mode(self): return self.runtime.preset
+    def preset_mode(self): return "manual" if self.runtime.manual_active() else self.runtime.preset
 
     @property
     def current_temperature(self): return self.runtime.current_temperature
@@ -66,6 +66,8 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
                 "outdoor_compensation":r.outdoor_compensation(),
                 "schedules": r.schedule_plans,"schedule_status":r.schedule_status,
                 "controller_temperature_unit":"°C",
+                "manual_hold_until":dt_util.utc_from_timestamp(r.manual_until).isoformat() if r.manual_active() else None,
+                "manual_hold_resume_preset":r.preset if r.manual_active() else None,
                 "boost_until": dt_util.utc_from_timestamp(r.boost_until).isoformat() if r.preset == "boost" else None}
 
     async def async_set_hvac_mode(self, hvac_mode):
@@ -80,6 +82,9 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
     async def async_set_preset_mode(self, preset_mode):
         if preset_mode not in self.preset_modes:
             raise ServiceValidationError("Unknown preset")
+        if preset_mode == "manual":
+            await self.runtime.start_manual_hold(self.runtime.target_temperature or self.runtime.comfort_temperature)
+            return
         until = dt_util.utcnow().timestamp() + self.runtime.config["boost_minutes"]*60 if preset_mode == "boost" else 0
         await self.runtime.change(preset=preset_mode, boost_until=until)
 
@@ -87,4 +92,4 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
         temperature = kwargs.get("temperature")
         if temperature is None or not self.min_temp <= temperature <= self.max_temp:
             raise ServiceValidationError("Target outside supported range")
-        await self.runtime.change(comfort_temperature=temperature, preset="comfort", boost_until=0)
+        await self.runtime.start_manual_hold(temperature)

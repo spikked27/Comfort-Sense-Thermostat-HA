@@ -20,7 +20,7 @@ async def setup(hass):
     return entry,hass.data[DOMAIN][entry.entry_id]
 
 
-async def test_comfort_config_does_not_interrupt_away_and_tracks_dial_after_restart(hass):
+async def test_saved_comfort_stays_unchanged_during_dial_hold_and_restart(hass):
     entry,runtime=await setup(hass)
     registry=er.async_get(hass)
     for preset in ("comfort","away","sleep","boost"):
@@ -41,11 +41,40 @@ async def test_comfort_config_does_not_interrupt_away_and_tracks_dial_after_rest
     assert runtime.target_temperature==pytest.approx((72-32)/1.8)
     await hass.services.async_call("climate","set_temperature",{"entity_id":climate,"temperature":70},blocking=True)
     await hass.async_block_till_done()
-    assert float(hass.states.get(comfort).state)==pytest.approx(70)
+    assert float(hass.states.get(comfort).state)==pytest.approx(72)
+    assert hass.states.get(climate).attributes["preset_mode"]=="manual"
+    deadline=hass.states.get(climate).attributes["manual_hold_until"]
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert float(hass.states.get(comfort).state)==pytest.approx(70)
+    assert float(hass.states.get(comfort).state)==pytest.approx(72)
+    assert hass.states.get(climate).attributes["preset_mode"]=="manual"
+    assert hass.states.get(climate).attributes["temperature"]==pytest.approx(70)
+    assert hass.states.get(climate).attributes["manual_hold_until"]==deadline
     assert hass.data[DOMAIN][entry.entry_id].mode=="heat"
+    await hass.services.async_call("climate","set_preset_mode",{"entity_id":climate,"preset_mode":"comfort"},blocking=True)
+    assert hass.states.get(climate).attributes["temperature"]==pytest.approx(72)
+    assert hass.states.get(climate).attributes["manual_hold_until"] is None
+
+
+@pytest.mark.parametrize("preset",["comfort","away","sleep","boost"])
+async def test_dial_hold_keeps_each_saved_preset_and_expires(hass,freezer,preset):
+    _,runtime=await setup(hass)
+    climate="climate.test_heat_thermostat"
+    await hass.services.async_call("climate","set_preset_mode",{"entity_id":climate,"preset_mode":preset},blocking=True)
+    before={p:runtime.config[p+"_temperature"]for p in ("comfort","away","sleep","boost")}
+    await hass.services.async_call("climate","set_temperature",{"entity_id":climate,"temperature":72},blocking=True)
+    assert runtime.manual_active()
+    assert runtime.preset==preset
+    assert runtime.config["manual_hold_minutes"]==60
+    assert hass.states.get(climate).attributes["preset_mode"]=="manual"
+    assert hass.states.get(climate).attributes["temperature"]==pytest.approx(72)
+    assert {p:runtime.config[p+"_temperature"]for p in before}==before
+    freezer.tick(3601)
+    runtime.force_tick=True
+    await runtime.tick()
+    assert not runtime.manual_active()
+    assert hass.states.get(climate).attributes["preset_mode"]==("comfort" if preset=="boost" else preset)
+    assert runtime.mode=="off"  # changing temperature never switches an Off thermostat on
 
 
 async def test_upgraded_preset_entity_ids_remain_stable(hass):

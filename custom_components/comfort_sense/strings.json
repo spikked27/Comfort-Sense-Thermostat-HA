@@ -4,7 +4,7 @@
     "step": {
       "system": {
         "title": "Thermostat basics",
-        "description": "Choose equipment and optional outdoor/home sensors. Reaction, grouping, room protection, PID tuning and preset temperatures are also editable on the device page under Configuration. Set the comfort temperature on the thermostat card. Shadow mode observes without operating the relay.",
+        "description": "Choose equipment and optional outdoor/home sensors. Reaction, grouping, room protection, PID tuning and preset temperatures are also editable on the device page under Configuration. Adjusting the thermostat starts a temporary manual hold. Edit saved preset temperatures under Configuration or in the console. Shadow mode observes without operating the relay.",
         "data": {
           "name": "Name",
           "heater": "Heating relay switch",
@@ -29,7 +29,8 @@
           "pwm_seconds": "Slow PWM period (seconds)",
           "sleep_room": "Sleep temperature source",
           "reaction_time": "Occupancy reaction time",
-          "comfort_temperature": "Default thermostat target"
+          "comfort_temperature": "Default thermostat target",
+          "manual_hold_minutes": "Manual hold duration (minutes)"
         }
       },
       "manage": {
@@ -119,14 +120,15 @@
       },
       "presets": {
         "title": "Away, Sleep and Boost",
-        "description": "These modes temporarily override the thermostat target. Temperatures use {temperature_unit}.",
+        "description": "Saved preset targets remain unchanged when the thermostat dial starts a temporary manual hold. Temperatures use {temperature_unit}.",
         "data": {
           "away_temperature": "Away target",
           "sleep_temperature": "Sleep target",
           "boost_temperature": "Boost target",
           "boost_minutes": "Boost duration (minutes)",
           "away_delay_minutes": "Confirmed absence delay (minutes)",
-          "sleep_room": "Sleep temperature source"
+          "sleep_room": "Sleep temperature source",
+          "manual_hold_minutes": "Manual hold duration (minutes)"
         }
       },
       "relay": {
@@ -207,7 +209,7 @@
     "step": {
       "system": {
         "title": "Thermostat basics",
-        "description": "Choose equipment and optional outdoor/home sensors. Reaction, grouping, room protection, PID tuning and preset temperatures are also editable on the device page under Configuration. Set the comfort temperature on the thermostat card. Shadow mode observes without operating the relay.",
+        "description": "Choose equipment and optional outdoor/home sensors. Reaction, grouping, room protection, PID tuning and preset temperatures are also editable on the device page under Configuration. Adjusting the thermostat starts a temporary manual hold. Edit saved preset temperatures under Configuration or in the console. Shadow mode observes without operating the relay.",
         "data": {
           "name": "Name",
           "heater": "Heating relay switch",
@@ -232,7 +234,8 @@
           "pwm_seconds": "Slow PWM period (seconds)",
           "sleep_room": "Sleep temperature source",
           "reaction_time": "Occupancy reaction time",
-          "comfort_temperature": "Default thermostat target"
+          "comfort_temperature": "Default thermostat target",
+          "manual_hold_minutes": "Manual hold duration (minutes)"
         }
       },
       "manage": {
@@ -322,14 +325,15 @@
       },
       "presets": {
         "title": "Away, Sleep and Boost",
-        "description": "These modes temporarily override the thermostat target. Temperatures use {temperature_unit}.",
+        "description": "Saved preset targets remain unchanged when the thermostat dial starts a temporary manual hold. Temperatures use {temperature_unit}.",
         "data": {
           "away_temperature": "Away target",
           "sleep_temperature": "Sleep target",
           "boost_temperature": "Boost target",
           "boost_minutes": "Boost duration (minutes)",
           "away_delay_minutes": "Confirmed absence delay (minutes)",
-          "sleep_room": "Sleep temperature source"
+          "sleep_room": "Sleep temperature source",
+          "manual_hold_minutes": "Manual hold duration (minutes)"
         }
       },
       "relay": {

@@ -32,6 +32,7 @@ const assert = require("node:assert/strict");
     occupancy_margin: 30,
     room_buffer: 3.6,
     boost_minutes: 60,
+    manual_hold_minutes: 60,
     sleep_room: "bedroom",
     away_delay_minutes: 20,
     sensor_timeout_minutes: 180,
@@ -412,6 +413,23 @@ const assert = require("node:assert/strict");
   assert.equal((await viewState()).open, false);
   await page.getByRole("combobox", { name: "Choose thermostat", exact: true }).selectOption("upstairs");
   assert.equal((await viewState()).open, true);
+  await page.getByRole("tab", { name: "Preferences", exact: true }).click();
+  if (!await page.locator('details[data-disclosure="preset-behavior"]').evaluate((el) => el.open))
+    await page.locator('details[data-disclosure="preset-behavior"] > summary').click();
+  assert.equal(
+    await page.getByRole("spinbutton", { name: "Manual hold duration (minutes)", exact: false }).inputValue(),
+    "60",
+  );
+  await page.getByRole("tab", { name: "Overview", exact: true }).click();
+  await page.locator("comfort-sense-panel").evaluate((el) => {
+    el.entry.live.manual_until = Date.parse("2026-12-02T23:00:00Z") / 1000;
+    el.entry.live.preset = "manual";
+    el.entry.live.target_origin = "Manual hold";
+    el._hass.states[el.entry.climate_entity].attributes.manual_hold_until = "2026-12-02T23:00:00Z";
+    el._hass.config = { ...el._hass.config, time_zone: "America/New_York" };
+    el.render();
+  });
+  await page.getByText("Manual until 6:00 PM", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Console browser checks passed: live/poll refresh state, focus and scroll; settings edits, stable room IDs and thermostat isolation; entity filters, Fahrenheit payload, schedule draft, active-control review, mobile layout and logo.",

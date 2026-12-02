@@ -34,7 +34,10 @@ async def test_single_thermostat_target_displays_and_accepts_fahrenheit(hass):
     assert hass.states.get(eid).attributes["temperature"]==pytest.approx(70)
     assert hass.states.get("number.test_heat_study_comfort_target") is None
     await hass.services.async_call("climate","set_temperature",{"entity_id":eid,"temperature":72},blocking=True)
-    assert hass.data[DOMAIN][entry.entry_id].comfort_temperature==pytest.approx((72-32)/1.8)
+    runtime=hass.data[DOMAIN][entry.entry_id]
+    assert runtime.manual_temperature==pytest.approx((72-32)/1.8)
+    assert runtime.comfort_temperature==pytest.approx((70-32)/1.8)
+    assert hass.states.get(eid).attributes["preset_mode"]=="manual"
 
 
 async def test_fahrenheit_setup_stores_celsius_and_has_no_room_schedule_fields(hass):

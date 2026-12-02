@@ -33,9 +33,13 @@ async def test_configuration_entities_live_persistence_units_and_no_unload(hass)
     registry=er.async_get(hass)
     entities=er.async_entries_for_config_entry(registry,entry.entry_id)
     settings=[e for e in entities if "_config_" in e.unique_id]
-    assert len(settings)==19
+    assert len(settings)==20
     assert all(e.entity_category==EntityCategory.CONFIG for e in settings)
     assert registry.async_get("select.test_heat_temperature_source").entity_category is None
+    duration="number.test_heat_manual_hold_duration"
+    assert float(hass.states.get(duration).state)==60
+    assert hass.states.get(duration).attributes["unit_of_measurement"]=="min"
+    await hass.services.async_call("number","set_value",{"entity_id":duration,"value":90},blocking=True)
     eid="number.test_heat_room_protection_buffer"
     assert hass.states.get(eid).attributes["unit_of_measurement"]=="°F"
     assert float(hass.states.get(eid).state)==pytest.approx(3.6)
@@ -50,11 +54,13 @@ async def test_configuration_entities_live_persistence_units_and_no_unload(hass)
     assert runtime.config["away_temperature"]==pytest.approx((65-32)/1.8)
     assert entry.options["occupancy_margin"]==25
     assert entry.options["reaction_time"]=="slow"
+    assert runtime.config["manual_hold_minutes"]==90
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     restored=hass.data[DOMAIN][entry.entry_id]
     assert restored.config["reaction_time"]=="slow"
     assert restored.config["room_buffer"]==pytest.approx(4/1.8)
+    assert restored.config["manual_hold_minutes"]==90
 
 
 async def test_group_mean_single_target_and_room_protection(hass):
