@@ -49,6 +49,13 @@ Comfort Sense estimates how early to warm that room. A validated model uses heat
 response, outdoor heat loss and delivery delay. Before learning is ready, it uses
 your fallback warm-up rate. **Maximum morning preheat** bounds the lead time.
 
+Automatic PID tuning can make bounded hourly adjustments during the first day,
+starting after six hours and three heating cycles if independent later observations
+confirm the response. The room and Average learning statuses show this early stage.
+Full outdoor-loss and arrival prediction models still need at least 48 hours plus
+validation. Shadow mode evaluates proposed control but pauses thermal identification
+without zone heat feedback. Manual PID values remain unchanged.
+
 Morning rooms have priority while their plans are active. Sleep permits morning
 warm-up; Away suppresses it. Manual Boost temporarily overrides the plan. Several
 morning rooms use the largest scheduled demand, within relay and temperature limits.
