@@ -153,7 +153,8 @@ class ControlTests(unittest.TestCase):
         r.replan(600,wake=True)
         self.assertTrue(r.decide(600,.2,False))
         self.assertEqual(r.changed,0)  # replan did not restart/bypass dwell
-        self.assertEqual(r.credit,-60)
+        # Allocation is now debited against observed time as it is delivered.
+        # The runtime/duty checks below verify that borrowed heat is repaid.
         on=True;transitions=[(600,True)];heat=0
         for t in range(630,24600,30):
             wanted=r.decide(t,.2,on)

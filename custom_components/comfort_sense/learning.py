@@ -8,6 +8,35 @@ from dataclasses import asdict, dataclass
 import math
 
 
+def pi_gains(heat_rate, delay, pwm_seconds=1200, time_constant=None):
+    """SIMC PI from measured heating strength, including binary actuator resolution.
+
+    Choose a response slower than the effective delay, rather than a fixed
+    fraction of the building's potentially multi-day cooling time constant.
+    Bounds are numerical safeguards, not a house-specific set of gains.
+    """
+    delay = max(300, delay, pwm_seconds / 2)
+    response = max(1800, 2 * delay)
+    kp = min(2.0, max(0.02, 3600 / (heat_rate * (response + delay))))
+    ti = min(time_constant, 4 * (response + delay)) if time_constant else 4 * (response + delay)
+    return kp, min(0.001, max(0.000001, kp / ti)), 0.0
+
+
+@dataclass(frozen=True)
+class EarlyResponse:
+    """Local heat response, not an outdoor-loss or arrival-time model."""
+    heat_rate: float
+    baseline_rate: float
+    delay: float
+    validation_rmse: float
+    improvement: float
+    fitted_at: float
+    samples: int
+
+    def gains(self, pwm_seconds=1200):
+        return pi_gains(self.heat_rate, self.delay, pwm_seconds)
+
+
 @dataclass(frozen=True)
 class Sample:
     time: float
@@ -15,6 +44,7 @@ class Sample:
     outdoor: float
     heat: float
     segment: int = 0
+    controlled: bool = True
 
 
 @dataclass(frozen=True)
@@ -32,14 +62,7 @@ class ThermalModel:
         return asdict(self)
 
     def gains(self, pwm_seconds=1200):
-        # FOPDT gain K=h/c, time constant tau=1/c. Conservative SIMC PI.
-        tau = 3600 / self.loss_rate
-        gain = self.heat_rate / self.loss_rate
-        delay = max(300, self.delay, pwm_seconds / 2)
-        response = max(3600, 3 * delay, 0.25 * tau)
-        kp = tau / (gain * (response + delay))
-        ti = min(tau, 4 * (response + delay))
-        return min(0.8, max(0.02, kp)), min(0.0002, max(0.000001, kp / ti)), 0.0
+        return pi_gains(self.heat_rate, self.delay, pwm_seconds, 3600 / self.loss_rate)
 
     def feedforward(self, target, outdoor):
         return max(0, min(1, (self.loss_rate * (target - outdoor) - self.bias) / self.heat_rate))
@@ -97,6 +120,81 @@ def fit_rows(rows):
 def mse(rows, coefficients):
     return sum((sum(a * b for a, b in zip(x, coefficients)) - y) ** 2
                for x, y in rows) / len(rows)
+
+
+def identify_early(samples):
+    """Learn local heating strength in the first day; retain independent holdout.
+
+    Cooling near the observed conditions is an intercept. Do not pretend that
+    several hours can independently identify outdoor loss and internal gains.
+    No outdoor feedforward or deadline prediction is enabled by this estimate.
+    """
+    data = sorted(samples, key=lambda s: s.time)
+    if data:
+        data = [s for s in data if s.time >= data[-1].time - 86400]
+    if len(data) < 400 or data[-1].time - data[0].time < 6 * 3600:
+        return None, "Early tuning: need 6 hours of valid observations"
+    if sum(a.heat != b.heat and a.segment == b.segment for a, b in zip(data, data[1:])) < 6:
+        return None, "Early tuning: need at least 3 heating cycles"
+    times = [s.time for s in data]
+    coarse = [data[0]]
+    for sample in data[1:]:
+        if sample.time - coarse[-1].time >= 300:
+            coarse.append(sample)
+    split = data[int(len(data) * .75)].time
+    best = None
+    for delay in range(0, 10801, 300):
+        train, holdout = [], []
+        for a, z in zip(coarse, coarse[3:]):
+            dt = z.time - a.time
+            if not 840 <= dt <= 1200 or a.time - data[0].time < 10800 or a.time < split <= z.time:
+                continue
+            first = bisect_right(times, a.time - delay) - 1
+            last = bisect_right(times, z.time - delay) - 1
+            current_last = bisect_right(times, z.time) - 1
+            if first < 0 or any(data[j].segment != a.segment for j in range(first, current_last + 1)):
+                continue
+            if any(times[j+1] - times[j] > 420 for j in range(first, current_last)):
+                continue
+            heat = sum(max(0, min(z.time-delay, times[j+1] if j+1 < len(times) else z.time-delay)
+                               - max(a.time-delay, times[j])) * data[j].heat
+                       for j in range(first, last+1)) / dt
+            slope = (z.temperature - a.temperature) * 3600 / dt
+            if abs(slope) > 6:
+                continue
+            (train if z.time < split else holdout).append(([heat, 1.0], slope))
+        if len(train) < 12 or len(holdout) < 12:
+            continue
+        matrix = [[sum(x[i]*x[j] for x, _ in train) for j in range(2)] for i in range(2)]
+        vector = [sum(x[i]*y for x, y in train) for i in range(2)]
+        try:
+            h, baseline = solve(matrix, vector)
+        except ValueError:
+            continue
+        if not .05 <= h <= 10 or not -6 <= baseline <= .3:
+            continue
+        score = mse(train, [h, baseline])
+        mean_heat = sum(x[0] for x, _ in train)/len(train)
+        variance = sum((x[0]-mean_heat)**2 for x, _ in train)
+        # Fifteen-minute windows overlap: do not treat every five-minute row
+        # as independent evidence when bounding heating-strength uncertainty.
+        uncertainty = 3 * math.sqrt(3 * score / max(1e-9, variance))
+        if uncertainty > .5 * h:
+            continue
+        if best is None or score < best[0]:
+            best = score, h, baseline, delay, train, holdout
+    if best is None:
+        return None, "Early tuning: waiting for a clear heating response"
+    _, h, baseline, delay, train, holdout = best
+    error = mse(holdout, [h, baseline])
+    mean = sum(y for _, y in train)/len(train)
+    baseline_error = sum((y-mean)**2 for _, y in holdout)/len(holdout)
+    improvement = 1 - error/max(1e-9, baseline_error)
+    heat = [x[0] for x, _ in holdout]
+    if max(heat)-min(heat) < .25 or improvement < .35 or math.sqrt(error) > .35:
+        return None, "Early tuning: independent observations did not confirm the response"
+    return EarlyResponse(h, baseline, float(delay), math.sqrt(error), improvement,
+                         data[-1].time, len(train)+len(holdout)), "Early heating response validated"
 
 
 def identify(samples, previous=None):

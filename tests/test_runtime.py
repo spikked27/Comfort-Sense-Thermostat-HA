@@ -402,12 +402,16 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.r.pids["_average"].derivative,0)
 
     async def test_average_does_not_learn_from_partial_membership(self):
+        self.r.config["shadow"]=False
+        self.r.mode="heat"
         self.set("sensor.b","unknown")
         await self.r.tick()
         self.assertEqual(len(self.r.samples["_average"]),0)
         self.assertEqual(len(self.r.samples["a"]),1)
 
     async def test_brief_sensor_outage_starts_new_learning_segment(self):
+        self.r.config["shadow"]=False
+        self.r.mode="heat"
         await self.r.tick()
         self.set("sensor.b","unknown")
         self.advance(30);await self.r.tick()
@@ -422,6 +426,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(json.dumps(signature)),signature)
 
     async def test_validated_tune_applies_only_to_auto_room(self):
+        self.r.config["shadow"]=False
         self.r.rooms[0]["tuning_mode"]="manual"
         self.r.rooms[1]["tuning_mode"]="auto"
         model=runtime.ThermalModel(1.8,0.06,0.15,1800,0.1,0.9,self.now.timestamp(),800)
@@ -463,6 +468,9 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("unavailable",self.r.schedule_status["native"])
 
     async def test_observations_restore_before_a_model_exists(self):
+        self.entry.data["shadow"]=False
+        self.r.config["shadow"]=False
+        self.r.mode="heat"
         await self.r.tick()
         data=self.r.saved()
         self.assertFalse(data["models"])

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.4a1
+
+- Begin bounded automatic room and Average PID tuning from validated local heating responses during the first day. Early fitting becomes eligible after six hours and three heating cycles, retries hourly, and retains independent validation; elapsed time alone never guarantees acceptance.
+- Keep fuller outdoor heat-loss and arrival models behind the existing 48-hour validation gates. Select response speed from delivery delay rather than a potentially multi-day cooling time constant. Manual tuning choices remain unchanged.
+- Update PWM allocations while a call is running. Increasing demand extends the call, 100% continues across windows, and observed on-time accounting preserves minimum on/off protection and carried timing debt. PID remains active throughout.
+- Pause thermal identification in Shadow mode and exclude Off, failed-command and uncontrolled legacy observations. Retain existing models, sensor configuration, occupancy history, schedules and branding.
+- Expose early/full tuning stages and preserve matched early tuning across restart. Restart HA after updating to activate Python changes.
+
 ## 0.8.3a1
 
 - Reconstruct each room's rolling occupancy window from Home Assistant Recorder after a restart or configuration reload. Room scores and grouping retain recorded occupied time instead of starting from zero.

@@ -52,7 +52,7 @@ You can also pin a room or use the whole-home average.
 | **Outdoor temperature** | Helps estimate heat loss and how early a room needs to start warming. |
 | **Morning comfort** | Use weekly blocks or phone alarms as arrival times; learned models estimate warm-up lead. |
 | **Away, Sleep and Boost** | Use a lower away target, focus on a sleeping room, or apply a temporary boost. |
-| **Try it alongside your thermostat** | Shadow mode calculates demand and learns without commanding your heater. |
+| **Try it alongside your thermostat** | Shadow mode calculates demand without commanding your heater. Thermal identification pauses without zone heat feedback. |
 
 Comfort Sense controls **one heating switch for one shared heating zone**. All rooms
 receive heat together; Auto follows the leading occupancy group. Independent heating zones need separate hardware. Operation and learning stay local to Home Assistant.

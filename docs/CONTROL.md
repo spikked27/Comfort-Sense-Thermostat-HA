@@ -88,12 +88,43 @@ RMSE must be at most 0.6°C/hour and improve at
 least 25% over a constant training-slope baseline. These gates are engineering
 filters; they are not a calibrated statistical confidence interval.
 
-Validated first-order-plus-delay models yield conservative PI recommendations based
+First-day tuning uses a separate local response estimate: heating strength,
+delivery delay and a baseline cooling rate near the observed conditions. It needs
+at least six hours, 400 observations and six on/off transitions. Delay selection
+uses training data only; a later chronological holdout must contain varied heat
+input, improve slope prediction by 35%, and have RMSE at most 0.35°C/hour. The
+heating-strength uncertainty filter accounts for overlapping slope windows. This
+is an engineering filter, not a calibrated confidence interval. Early estimates
+cannot enable outdoor compensation or learned arrival predictions.
+
+Early fits run hourly, changing each automatic room/Average Kp and Ki by at most
+25% per new hour of evidence. Changes preserve PID output on transfer. Manual
+gains stay unchanged. Estimates and adopted gains survive a matching restart;
+early gains expire after 24 hours without a confirmed update. Full models take
+over after passing the existing 48-hour gates.
+
+Validated first-order-plus-delay models yield PI recommendations based
 on [Skogestad's SIMC method](https://skoge.folk.ntnu.no/publications/2003/tuningPID/README.html).
-The response time is deliberately slow and includes PWM-equivalent delay. Gains are
+The response time is at least 30 minutes or twice the effective delivery delay,
+including PWM-equivalent delay. It no longer scales with one-quarter of the
+building's potentially multi-day thermal time constant. Gains are
 bounded; automatic Kd is zero because this model does not identify a second thermal
 lag well enough to justify an aggressive derivative term. Identification runs every
 six hours off HA's event loop, without running a relay excitation experiment.
+
+Identification only uses observations recorded during active Heat control with
+available inputs and no command failure. Shadow/Off observations are excluded.
+Legacy samples without control provenance remain stored but do not train either
+model. Existing accepted full models are preserved. Relay feedback still cannot
+prove burner operation or exclude heat from another zone; repair actuator faults
+and verify sensor placement before trusting thermal identification.
+
+PWM allocations update on each control tick. Rising demand can extend a running
+call; falling demand can shorten it once minimum runtime is satisfied. Charge
+observed on time against the latest requested allocation, carry timing debt, and
+retain minimum off time before restarting. At 100% demand, window boundaries do
+not insert an off transition. Temperature protections and explicit Off retain
+priority. PID remains active throughout; there is no recovery bypass.
 
 Models are invalidated after fourteen days without refresh or when sensor/actuator
 configuration changes. Each room and Average can opt into automatic adoption
