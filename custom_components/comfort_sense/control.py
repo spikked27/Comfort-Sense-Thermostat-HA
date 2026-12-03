@@ -44,8 +44,21 @@ class Occupancy:
     history: object = None
     elapsed: float = 0.0
 
+    def restore(self, intervals, now, window=1800):
+        """Seed a bounded, timestamped window; never invent time in missing gaps."""
+        self.history = deque()
+        self.elapsed = now
+        cutoff = now - max(3600, window)
+        previous = cutoff
+        for start, end, value in sorted(intervals):
+            start, end = max(start, cutoff, previous), min(end, now)
+            if end > start:
+                self.history.append((start, end, float(bool(value))))
+                previous = end
+        return self.moving_average(False, 0, window)
+
     def moving_average(self, occupied, dt, window=1800):
-        """Time-weighted presence over a fixed window; startup history is empty.
+        """Time-weighted presence over a fixed window, including restored history.
 
         A fully occupied old room and newly occupied room cross at half a window.
         Repeated events within one tick never add sample-count bias.
@@ -55,11 +68,15 @@ class Occupancy:
         dt = max(0, dt)
         self.elapsed += dt
         if dt:
-            self.history.append((self.elapsed-dt, self.elapsed, float(bool(occupied))))
+            start, value = self.elapsed-dt, float(bool(occupied))
+            if self.history and self.history[-1][1] == start and self.history[-1][2] == value:
+                start = self.history.pop()[0]
+            self.history.append((start, self.elapsed, value))
         cutoff = self.elapsed-window
-        while self.history and self.history[0][1] <= cutoff:
+        # Keep an hour so changing reaction time doesn't discard useful history.
+        while self.history and self.history[0][1] <= self.elapsed-max(window,3600):
             self.history.popleft()
-        self.score = sum((end-max(start, cutoff))*value for start,end,value in self.history)/window
+        self.score = clamp(sum(max(0,end-max(start,cutoff))*value for start,end,value in self.history)/window)
         return self.score
 
     def update(self, occupied, dt, rise=300, decay=1800):
