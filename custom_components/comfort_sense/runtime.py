@@ -20,6 +20,7 @@ from .settings import validate
 from .scheduling import windows, choose
 from .morning import MorningAlarms, ArrivalLearning
 from .memory import MAX_BIAS, MAX_AGE, recovered_bias
+from .occupancy import restore_windows, save_windows
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ class Runtime:
         self.plants = self.rooms + [average]
         self.pids = {r["id"]: PID(*(r[k] for k in ("kp", "ki", "kd"))) for r in self.plants}
         self.occupancy = {r["id"]: Occupancy() for r in self.rooms}
+        self.occupancy_history = {}
         self.samples = {r["id"]: deque(maxlen=40320) for r in self.plants}  # 14 days @ 30sec
         self.segments = {r["id"]: 0 for r in self.plants}
         self.training_valid = {r["id"]: False for r in self.plants}
@@ -83,7 +85,7 @@ class Runtime:
 
     async def start(self):
         saved = await self.store.async_load() or {}
-        # Restore user intent only, never an energized pulse or stale occupancy.
+        # Restore user intent, never an energized pulse. Occupancy uses dated history.
         self.mode=saved.get("mode","off") if saved.get("control_signature")==self.control_signature() else "off"
         if self.mode not in ("off","heat"):
             self.mode="off"
@@ -148,6 +150,12 @@ class Runtime:
             if rid in self.models and r["tuning_mode"] == "auto":
                 self.pids[rid].tune(*self.models[rid].gains(self.config["pwm_seconds"]))
                 self.applied[rid] = self.models[rid].fitted_at
+        intervals,self.occupancy_history,observed_at = await restore_windows(self.hass,self.rooms,saved.get("occupancy"))
+        window = {"fast":600,"medium":1800,"slow":3600}[self.config["reaction_time"]]
+        for room in self.rooms:
+            self.occupancy[room["id"]].restore(intervals[room["id"]],observed_at,window)
+        self.last_tick = observed_at
+        self.force_tick = True
         entities = {self.config["heater"], self.config["outdoor_sensor"], self.config["home_sensor"]}
         entities.update(s["entity_id"] for s in self.config["schedules"])
         entities.update(self.config["alarm_sensors"])
@@ -491,6 +499,7 @@ class Runtime:
                     target = self.manual_temperature
                 self.room_data[rid] = {"temperature": temperature, "target": target,
                     "occupancy": scores[rid], "occupied": occupied, "schedule": {"active":False},
+                    "occupancy_history":self.occupancy_history.get(rid,"No recorded history"),
                     "excluded_sensors": [e for e,v in values.items() if v is None],
                     "occupancy_unavailable": [e for e,s in zip(room["occupancy_sensors"],states) if not s or s.state not in ("on", "off")]}
                 if temperature is not None:
@@ -763,6 +772,7 @@ class Runtime:
 
     def saved(self):
         return {"mode":self.mode,"control_signature":self.control_signature(),
+                "occupancy":save_windows(self.rooms,self.occupancy,self.last_tick),
                 "pid_memory":self.pid_memory_snapshot(),
                 "preset": self.preset, "source": self.source, "comfort_temperature":self.comfort_temperature,
                 "preset_storage_version":1,

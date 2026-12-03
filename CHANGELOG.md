@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.3a1
+
+- Reconstruct each room's rolling occupancy window from Home Assistant Recorder after a restart or configuration reload. Room scores and grouping retain recorded occupied time instead of starting from zero.
+- Combine multiple occupancy sensors as occupied when any is on, counting overlapping time once. Retain up to one hour for Fast, Medium and Slow reaction windows.
+- Save bounded, timestamped recent occupancy as a fallback when Recorder is unavailable. Ignore incompatible sensor sets, expired history and unobserved downtime.
+- Keep existing PID tuning, saved presets, manual holds, relay protection and project branding. Restart HA after updating to activate the Python changes.
+
 ## 0.8.2a1
 
 - Thermostat dial changes start a temporary Manual hold (one hour by default) and preserve every saved preset temperature. Change the duration in Configuration or Preferences.

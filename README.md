@@ -34,6 +34,12 @@ behavior, protection and manual tuning stay in expandable sections.
 Most thermostats measure one spot in your home. Comfort Sense uses the rooms you
 actually spend time in. Add your room temperature and occupancy sensors, choose
 one thermostat target, and let Auto follow the most occupied room using a moving occupancy window.
+
+Occupancy scores measure occupied time in the trailing 10, 30 or 60 minutes for
+Fast, Medium or Slow reaction. After a restart or configuration reload, Comfort
+Sense rebuilds that window from Home Assistant Recorder so room selection does
+not start over. When Recorder is unavailable, saved recent observations provide
+a fallback; unobserved downtime is not counted as occupied time.
 You can also pin a room or use the whole-home average.
 
 | Feature | What it means for you |
