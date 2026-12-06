@@ -672,9 +672,9 @@
         });
       }
       const main=this.shadowRoot.querySelector('[data-main]'),extra=this.shadowRoot.querySelector('[data-extra]');
-      const entity=(name,domain,multiple=false)=>({name,selector:{entity:{domain,multiple}}});
+      const entity=(name,domain,multiple=false)=>({name,selector:{entity:{filter:{domain},multiple}}});
       main.schema=[{name:'layout',required:true,selector:{select:{mode:'dropdown',options:[{value:'full',label:'Full · controls, rooms and history'},{value:'medium',label:'Medium · one zone at a time'},{value:'compact',label:'Compact · quick controls'}]}}},
-        {name:'entities',selector:{entity:{domain:'climate',integration:'comfort_sense',multiple:true}}},{name:'title',selector:{text:{}}}];
+        {name:'entities',selector:{entity:{filter:{domain:'climate',integration:'comfort_sense'},multiple:true}}},{name:'title',selector:{text:{}}}];
       extra.schema=[entity('furnace',['binary_sensor','switch']),entity('runtime','sensor'),entity('power','sensor'),entity('cooling','climate',true)];
       const data={...this._config,entities:this._config.entities||this._config.zones?.map(z=>z.entity)||[],cooling:(this._config.cooling||[]).map(z=>typeof z==='string'?z:z.entity)};
       const labels={layout:'Card size',entities:'Thermostats',title:'Title',furnace:'Actual furnace running sensor',runtime:'Daily furnace runtime (hours)',power:'Furnace power (W)',cooling:'Additional cooling thermostats'};

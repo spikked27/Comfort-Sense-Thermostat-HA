@@ -128,7 +128,7 @@ const root=path.resolve(__dirname,'..');
     }
     for(const [layout,width] of [['medium',480],['medium',320],['compact',360],['full',360]]){
       await page.setViewportSize({width,height:1100});
-      await page.evaluate(layout=>{card.setConfig({layout,furnace:'binary_sensor.furnace',runtime:'sensor.runtime'});card.hass=h;return card._loadCatalog();},layout);
+      await page.evaluate(async layout=>{card.setConfig({layout,furnace:'binary_sensor.furnace',runtime:'sensor.runtime'});card.hass=h;await card._loadCatalog();card._tab='overview';card._showPage();},layout);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,layout+' overflow at '+width);
       if(layout==='compact')assert.equal(await page.locator('.overview-panel').isVisible(),true);
       await page.locator('[data-reading="0"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'climate.upper');
@@ -153,6 +153,7 @@ const root=path.resolve(__dirname,'..');
     assert.equal(await page.evaluate(()=>edited.layout),'compact');
     assert.deepEqual(await page.evaluate(()=>edited.entities),['climate.lower']);
     assert.equal(await page.evaluate(()=>editor.shadowRoot.querySelector('details').open),true);
+    assert.deepEqual(await page.evaluate(()=>editor.shadowRoot.querySelector('[data-main]').schema.find(s=>s.name==='entities').selector.entity.filter),{domain:'climate',integration:'comfort_sense'});
     await page.evaluate(()=>{card.setConfig({...edited});card.hass=h;return card._loadCatalog();});
     assert.equal(await page.locator('[data-zone="0"] .zone-title').textContent(),'Basement');
     assert.equal(await page.locator('.zone').count(),1);
