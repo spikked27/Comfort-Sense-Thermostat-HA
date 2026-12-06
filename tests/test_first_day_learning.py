@@ -108,12 +108,12 @@ class EarlyRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.r.fit()
         self.assertFalse(self.r.models)
         self.assertEqual(self.r.pids["a"].kp,.2)
-        self.assertAlmostEqual(self.r.pids["b"].kp,.25)
-        self.assertAlmostEqual(self.r.pids["_average"].kp,.25)
+        self.assertAlmostEqual(self.r.pids["b"].kp,.3)
+        self.assertAlmostEqual(self.r.pids["_average"].kp,.3)
         self.assertEqual(set(self.r.early_models),{"a","b","_average"})
         self.assertFalse(self.r.applied)  # early estimates cannot enable outdoor/deadline models
         await self.r.fit()
-        self.assertAlmostEqual(self.r.pids["b"].kp,.25)  # unchanged evidence cannot compound gain steps
+        self.assertAlmostEqual(self.r.pids["b"].kp,.3)  # unchanged evidence cannot compound gain steps
 
     async def test_shadow_and_uncontrolled_legacy_observations_do_not_tune(self):
         self.prepare(controlled=False)
@@ -138,7 +138,7 @@ class EarlyRuntimeTests(unittest.IsolatedAsyncioTestCase):
         restored.config["shadow"]=False
         restored.store.data=saved
         await restored.start()
-        self.assertAlmostEqual(restored.pids["a"].kp,.25)
+        self.assertAlmostEqual(restored.pids["a"].kp,.3)
         self.assertFalse(restored.proposed)
         await restored.stop()
         restored=boundary.runtime.Runtime(self.hass,self.entry)

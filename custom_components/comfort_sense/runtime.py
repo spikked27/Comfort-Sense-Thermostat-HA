@@ -21,6 +21,7 @@ from .scheduling import windows, choose
 from .morning import MorningAlarms, ArrivalLearning
 from .memory import MAX_BIAS, MAX_AGE, recovered_bias
 from .occupancy import restore_windows, save_windows
+from .adaptation import AdaptivePID
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,6 +43,9 @@ class Runtime:
         self.training_valid = {r["id"]: False for r in self.plants}
         self.models, self.learning_status, self.targets = {}, {}, {}
         self.early_models, self.early_gains = {}, {}
+        self.adaptation = {r["id"]: AdaptivePID() for r in self.plants}
+        self.group_adaptation = AdaptivePID()
+        self.group_adaptation_members = ()
         self.last_early_fit = 0.0
         self.fitting = False
         self.comfort_temperature = self.config["comfort_temperature"]
@@ -169,6 +173,19 @@ class Runtime:
                         self.learning_status[rid]="Early tuning applied · collecting full heat-loss model"
             except (TypeError, ValueError):
                 pass
+            if r["tuning_mode"] == "auto" and (self.model(rid, now) or self.early_response(rid, now)):
+                adaptive = AdaptivePID.restore(saved.get("adaptation", {}).get(rid, {}), now)
+                if adaptive.gains:
+                    self.adaptation[rid] = adaptive
+                    self.pids[rid].tune(*adaptive.gains)
+                    if rid not in self.models:
+                        self.early_gains[rid] = adaptive.gains
+        group = saved.get("group_adaptation", {})
+        if saved.get("signatures", {}) == {r["id"]: self.signature(r) for r in self.plants} and isinstance(group, dict):
+            members = group.get("members", [])
+            if isinstance(members, list) and len(members) > 1 and set(members) <= {r["id"] for r in self.rooms}:
+                self.group_adaptation = AdaptivePID.restore(group.get("state", {}), now)
+                self.group_adaptation_members = tuple(sorted(members))
         intervals,self.occupancy_history,observed_at = await restore_windows(self.hass,self.rooms,saved.get("occupancy"))
         window = {"fast":600,"medium":1800,"slow":3600}[self.config["reaction_time"]]
         for room in self.rooms:
@@ -201,6 +218,61 @@ class Runtime:
         if plant["tuning_mode"]=="auto" and self.early_response(rid, now) and rid in self.early_gains:
             return self.early_gains[rid]
         return tuple(plant[k] for k in ("kp", "ki", "kd"))
+
+    def automatic_gains(self, plant, now):
+        rid = plant["id"]
+        if plant["tuning_mode"] == "auto" and self.model(rid, now):
+            return self.adaptation[rid].gains or self.model(rid, now).gains(self.config["pwm_seconds"])
+        return self.fallback_gains(plant, now)
+
+    def observe_adaptation(self, now, forced):
+        """Only the controller actually driving this relay earns tracking evidence."""
+        key, pid, members = self.primary_controller()
+        for rid, adaptive in self.adaptation.items():
+            if rid != key:
+                rollback = adaptive.pause()
+                if rollback and next(p for p in self.plants if p["id"] == rid)["tuning_mode"] == "auto" and (
+                    self.model(rid, now) or self.early_response(rid, now)):
+                    self.pids[rid].tune(*rollback)
+        if key != "_group":
+            self.group_adaptation.pause()
+        if pid is None:
+            return
+        plants = [p for p in self.plants if p["id"] in (members if key == "_group" else [key])]
+        models = [self.model(p["id"], now) or self.early_response(p["id"], now) for p in plants]
+        eligible = (not forced and not self.config["shadow"] and self.mode == "heat" and self.outdoor is not None
+            and self.reason in ("Room control", "Away average", "Scheduled comfort", "Manual hold")
+            and bool(plants) and all(p["tuning_mode"] == "auto" for p in plants) and all(models))
+        adaptive = self.group_adaptation if key == "_group" else self.adaptation[key]
+        current = (pid.kp, pid.ki, pid.kd)
+        if plants and not all(models) and all(p["tuning_mode"] == "auto" for p in plants):
+            adaptive.pause()
+            if key == "_group":
+                self.group_adaptation = AdaptivePID()
+            else:
+                self.adaptation[key] = AdaptivePID()
+            return
+        if eligible:
+            if adaptive.base_gains is None:
+                adaptive.base_gains = current
+            if adaptive.gains is None:
+                adaptive.gains = current
+                adaptive.last_change = now
+        gains = adaptive.observe(now, self.current_temperature, self.target_temperature, self.actual, self.duty,
+            max((m.delay for m in models if m), default=600), self.config["pwm_seconds"], current,
+            eligible=eligible, feedback=self.proposed == self.actual,
+            adjustable=all(self.model(p["id"], now) for p in plants), outdoor=self.outdoor)
+        if gains and plants and all(models) and all(p["tuning_mode"] == "auto" for p in plants):
+            pid.tune(*gains)
+            if key == "_group":
+                self.group_data["gains"] = dict(zip(("kp", "ki", "kd"), gains))
+            else:
+                self.room_data[key]["gains"] = dict(zip(("kp", "ki", "kd"), gains))
+                if key in self.early_gains:
+                    self.early_gains[key] = gains
+
+    def adaptation_summary(self):
+        return {rid: adaptive.summary() for rid, adaptive in self.adaptation.items()}
 
     def manual_active(self, now=None):
         now = dt_util.utcnow().timestamp() if now is None else now
@@ -654,7 +726,7 @@ class Runtime:
                 self.early_gains.pop(AVERAGE,None)
                 self.learning_status[AVERAGE]="Early tuning expired · collecting fresh heating response"
             elif average_model and self.config["average_tuning_mode"] == "auto" and self.applied.get(AVERAGE) != average_model.fitted_at:
-                average_pid.tune(*average_model.gains(self.config["pwm_seconds"]))
+                average_pid.tune(*self.automatic_gains(self.plants[-1], now))
                 self.applied[AVERAGE] = average_model.fitted_at
             average_duty = 0.0
             if average_temperature is not None:
@@ -693,6 +765,17 @@ class Runtime:
                 # Control the mean measurement, rather than averaging clipped room outputs.
                 controllers=[self.pids[rid] for rid in membership]
                 gains=(min(p.kp for p in controllers),min(p.ki for p in controllers),max(p.kd for p in controllers))
+                if membership != self.group_adaptation_members:
+                    self.group_adaptation = AdaptivePID()
+                    self.group_adaptation_members = membership
+                self.group_adaptation.base_gains = gains
+                group_models = [self.model(rid, now) or self.early_response(rid, now) for rid in membership]
+                if all(next(r for r in self.rooms if r["id"] == rid)["tuning_mode"] == "auto" for rid in membership) and all(group_models):
+                    raw = [m.gains(self.config["pwm_seconds"]) for m in group_models]
+                    gains = (min(g[0] for g in raw), min(g[1] for g in raw), 0.0)
+                    self.group_adaptation.base_gains = gains
+                    gains = (min(2, gains[0]*self.group_adaptation.gain_scale),
+                             min(.001, gains[1]*self.group_adaptation.gain_scale), gains[2])
                 if gains != (self.group_pid.kp,self.group_pid.ki,self.group_pid.kd):
                     self.group_pid.tune(*gains)
                 self.restore_control_memory("_group",self.group_pid,membership,self.current_temperature,self.target_temperature,now,not forced)
@@ -776,6 +859,7 @@ class Runtime:
                     _LOGGER.warning("Heater command failed: %s", err)
             self.arrivals.observe(self.schedule_plans,scheduled,now,self.current_temperature,
                                   arrival_eligible and self.reason!="Heater command failed",rate)
+            self.observe_adaptation(now, forced)
             if now-self.last_sample >= 29:
                 self.last_sample = now
                 for plant in self.plants:
@@ -794,7 +878,11 @@ class Runtime:
                     self.save_later()
             if self.config["shadow"]:
                 self.learning_status={r["id"]:"Shadow: learning paused without zone heat feedback" for r in self.plants}
-            full_due=now-self.last_fit >= 21600
+            # Establishing/refining systems revisit their physical model hourly;
+            # well tracked systems keep the lower-cost six-hour maintenance fit.
+            fit_interval = 3600 if any(r["tuning_mode"] == "auto" and self.adaptation[r["id"]].step_limit > .1
+                                      for r in self.plants) else 21600
+            full_due=now-self.last_fit >= fit_interval
             early_due=now-self.last_early_fit >= 3600 and any(self.model(r["id"],now) is None for r in self.plants)
             if not self.config["shadow"] and not self.fitting and (full_due or early_due):
                 if full_due:self.last_fit = now
@@ -818,32 +906,28 @@ class Runtime:
                 if model:
                     self.models[rid]=model
                     self.learning_status[rid]=status
-                    if room["tuning_mode"]=="auto":
-                        self.pids[rid].tune(*model.gains(self.config["pwm_seconds"]))
-                        self.applied[rid]=model.fitted_at
                 elif self.model(rid,self.last_tick) is None:
                     early,early_status=await self.hass.async_add_executor_job(identify_early,data)
                     if self.closed or self.config["shadow"]:return
                     if self.segments[rid]!=segments[rid]:continue
                     if early:
-                        previous_early=self.early_models.get(rid)
-                        if room["tuning_mode"]=="auto" and (rid not in self.early_gains or previous_early is None
-                                or early.fitted_at-previous_early.fitted_at>=3600):
-                            self.early_models[rid]=early
-                            old=(self.pids[rid].kp,self.pids[rid].ki,self.pids[rid].kd)
-                            target=early.gains(self.config["pwm_seconds"])
-                            # One bounded step per hourly fit, with bumpless transfer.
-                            gains=tuple(max(old[i]*.75,min(old[i]*1.25,target[i])) if old[i]>0 else target[i]*.25
-                                        for i in range(2))+(0.0,)
-                            self.pids[rid].tune(*gains)
-                            self.early_gains[rid]=gains
-                            early_status="Early tuning applied · collecting full heat-loss model"
-                        elif room["tuning_mode"]=="auto":early_status="Early tuning retained · waiting for more observations"
-                        else:
-                            self.early_models[rid]=early
-                            early_status="Early recommendation available · manual gains unchanged"
+                        self.early_models[rid]=early
+                        early_status=("Early tuning applied · collecting full heat-loss model" if room["tuning_mode"]=="auto"
+                                      else "Early recommendation available · manual gains unchanged")
                     self.learning_status[rid]=early_status
                 elif full:self.learning_status[rid]=status
+                fit_now = dt_util.utcnow().timestamp()
+                accepted = self.model(rid, fit_now) or self.early_response(rid, fit_now)
+                if accepted and room["tuning_mode"] == "auto" and data:
+                    pid = self.pids[rid]
+                    gains = self.adaptation[rid].adopt(accepted.gains(self.config["pwm_seconds"]),
+                        (pid.kp, pid.ki, pid.kd), data[-1].time, fit_now, accepted.delay, self.config["pwm_seconds"])
+                    if gains:
+                        pid.tune(*gains)
+                    if self.model(rid, fit_now):
+                        self.applied[rid] = accepted.fitted_at
+                    else:
+                        self.early_gains[rid] = (pid.kp, pid.ki, pid.kd)
             self.save_later()
             self.notify()
         finally:
@@ -861,6 +945,8 @@ class Runtime:
                 "models": {k:v.to_dict() for k,v in self.models.items()},
                 "early_models": {k:asdict(v) for k,v in self.early_models.items()},
                 "early_gains":self.early_gains,
+                "adaptation": {rid: adaptive.saved() for rid, adaptive in self.adaptation.items()},
+                "group_adaptation": {"members": list(self.group_adaptation_members), "state": self.group_adaptation.saved()},
                 "samples": {k:[asdict(s) for s in v] for k,v in self.samples.items()},
                 "signatures": {r["id"]: self.signature(r) for r in self.plants}}
 
@@ -915,7 +1001,7 @@ class Runtime:
                 **{k:candidate["average_"+k] for k in ("kp","ki","kd")})
             for plant in self.plants:
                 rid=plant["id"];model=self.model(rid,dt_util.utcnow().timestamp())
-                gains=model.gains(candidate["pwm_seconds"]) if model and plant["tuning_mode"]=="auto" else self.fallback_gains(plant,dt_util.utcnow().timestamp())
+                gains=self.automatic_gains(plant,dt_util.utcnow().timestamp())
                 self.pids[rid].tune(*gains)
                 if model and plant["tuning_mode"]=="auto":self.applied[rid]=model.fitted_at
                 else:self.applied.pop(rid,None)

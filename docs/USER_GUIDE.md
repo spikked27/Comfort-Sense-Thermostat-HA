@@ -67,6 +67,28 @@ not a guarantee of hitting the target under every weather condition.
 
 ## Manual or automatic tuning
 
+Automatic tuning needs no manual gain edits. During establishment it can increase
+gains by up to 50% per new hour of validated observations; model-driven decreases
+are capped at 25%. As confirmed heating cycles hold the selected target closely,
+the adjustment bound tapers toward 5%. Idle calendar time, Shadow, outages and
+unselected rooms do not count as successful tracking.
+
+After the full outdoor-loss model is validated, a separate delay-aware loop can
+refine the P/I response together if a stable target has persistent undershoot or
+overshoot. It waits for the measured heating delay, evaluates a bounded trial
+over a separate response window, and restores the previous tune if measured
+tracking worsens. Successful learning reduces subsequent changes. Sustained
+error can reopen larger corrections; failed trials reduce the trial step size.
+This preserves the model-derived integral time instead of simply increasing I
+until delayed cycling becomes worse. Manual tuning is never adjusted.
+
+The diagnostic shows **Establishing control**, **Refining control** or **Fine
+tuning**, plus adjustment size, successful tracking hours and trial results.
+Early tuning still means a local heating-response estimate; learning the full
+outdoor model has separate quality gates. Room and Average controllers retain
+their own learned adjustments; an occupancy group evaluates its own combined
+control and does not stack all of its members' response multipliers.
+
 Choose independently in each room's settings. Average's gains and mode are in
 **Configure → Advanced → Average PID tuning**.
 
@@ -137,6 +159,39 @@ Open **Settings → Devices & services → Comfort Sense → Configure → Advan
 The separate **Room protection buffer** is on the thermostat **device page → Configuration**; it sets the warm/cold temperature boundaries for all rooms. Timing settings remain in Advanced to keep the ordinary Configuration list short.
 
 ## Understanding PID demand
+
+Each thermostat has an enabled **PID tuning status** sensor under the device's
+**Diagnostic** section. Its status follows Auto, a pinned room, an occupancy
+group, or Average. Other rooms and Average remain listed in its `controllers`
+attributes. Manual tuning is reported explicitly.
+
+- **Learning:** collecting observations or waiting for a candidate to pass validation.
+- **Early tuning:** validated local heat-response tuning is applied, while the full
+  outdoor-loss model is still collecting (on releases supporting early tuning).
+- **Validated:** every selected automatic controller is using an accepted full model.
+  A rejected newer candidate does not discard the working model.
+- **Establishing / Refining / Fine tuning:** an accepted full model is in use and
+  automatic control refinement is active. These replace the generic Validated
+  label when adaptive tracking evidence is available; none means learning stops.
+- **Mixed automatic/manual:** selected rooms use different tuning modes.
+- **Paused:** Shadow, Off, a missing outdoor reading, or unavailable/failed relay
+  feedback prevents trustworthy learning. Accepted model details remain visible.
+
+`data_readiness_percent` is the lowest selected automatic controller's coverage
+of the full identifier's **48-hour span, 400 samples and 12 heat transitions**.
+It measures collection prerequisites, not PID accuracy or time remaining. At
+100%, noisy data or insufficient heat/outdoor variation can still fail validation.
+`observed_hours` excludes gaps and segment changes; `observation_span_hours`
+includes elapsed gaps, matching the identifier's collection gate.
+
+Each controller shows its accepted model's held-out `prediction_rate_rmse` in
+**°F/h or °C/h** and `validation_improvement_percent` relative to a constant-rate
+baseline. This error describes predicted heating/cooling *rates*, not degrees
+away from the thermostat target or a percentage guarantee of accurate control.
+The main attributes include outdoor temperature, compensation status, learned
+Ke (`outdoor_coefficient`, duty fraction per °C), and compensation demand.
+Controller attributes show the observed outdoor and indoor–outdoor temperature
+ranges. Early tuning cannot claim a learned outdoor coefficient.
 
 Raising the target now keeps the same room/controller's maintenance compensation. A larger setback clears positive accumulated bias. Brief restarts can restore bounded compensation only if fresh readings and the selected room/group, target, equipment and gains still match; Off and safety/protection resets win. See [control details](CONTROL.md#setpoint-memory-and-short-restarts).
 

@@ -47,9 +47,9 @@ async def test_early_tuning_entity_stage_and_real_restart_preserve_manual_values
     await r.tick()
     await hass.async_block_till_done()
     assert not r.models
-    assert r.pids["a"].kp==pytest.approx(.25)
+    assert r.pids["a"].kp==pytest.approx(.3)
     assert r.pids["b"].kp==pytest.approx(.13)
-    assert r.pids["_average"].kp==pytest.approx(.25)
+    assert r.pids["_average"].kp==pytest.approx(.3)
     state=hass.states.get("climate.first_day_thermostat")
     assert state.attributes["rooms"]["a"]["tuning_stage"]=="early"
     assert state.attributes["rooms"]["_average"]["tuning_applied"]
@@ -57,9 +57,9 @@ async def test_early_tuning_entity_stage_and_real_restart_preserve_manual_values
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     restored=hass.data["comfort_sense"][entry.entry_id]
-    assert restored.pids["a"].kp==pytest.approx(.25)
+    assert restored.pids["a"].kp==pytest.approx(.3)
     assert restored.pids["b"].kp==pytest.approx(.13)
-    assert restored.pids["_average"].kp==pytest.approx(.25)
+    assert restored.pids["_average"].kp==pytest.approx(.3)
     assert restored.mode=="off"
     assert not restored.proposed
 

@@ -409,5 +409,24 @@
       "invalid_morning": "Select next-alarm timestamp sensors, an existing room or Average, and a target below the safety limit.",
       "invalid_alarm_window": "Choose different valid start and end times for the wake-up window."
     }
+  },
+  "entity": {
+    "sensor": {
+      "pid_tuning_status": {
+        "name": "PID tuning status",
+        "state": {
+          "learning": "Learning",
+          "early_tuning": "Early tuning",
+          "validated": "Validated",
+          "manual": "Manual",
+          "mixed": "Mixed automatic/manual",
+          "paused": "Paused",
+          "no_active_room": "No active room",
+          "establishing": "Establishing control",
+          "refining": "Refining control",
+          "fine_tuning": "Fine tuning"
+        }
+      }
+    }
   }
 }

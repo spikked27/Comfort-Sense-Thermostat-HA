@@ -432,10 +432,11 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         model=runtime.ThermalModel(1.8,0.06,0.15,1800,0.1,0.9,self.now.timestamp(),800)
         original=runtime.identify
         runtime.identify=lambda *a:(model,"Validated")
+        self.r.samples["b"].append(runtime.Sample(self.now.timestamp(), 20, 5, 0))
         try: await self.r.fit()
         finally:runtime.identify=original
         self.assertEqual(self.r.pids["a"].kp,0.2)
-        self.assertEqual(self.r.pids["b"].kp,model.gains()[0])
+        self.assertAlmostEqual(self.r.pids["b"].kp,.3)
         self.assertNotIn("a",self.r.applied)
         self.assertIn("b",self.r.applied)
 
