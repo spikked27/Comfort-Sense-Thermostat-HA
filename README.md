@@ -91,6 +91,10 @@ it is not yet included in the default HACS catalog.
 
 ## Everyday use
 
+**Dashboard cards are included.** Choose **Comfort Sense · Full, Medium, or Compact**
+in the native card picker. Rooms and sensors follow the integration automatically;
+tap readings for Home Assistant's More Info dialog. [Cards and previews →](docs/DASHBOARD.md)
+
 | Control | Use it for |
 |---|---|
 | **Thermostat card** | Heat/Off, the comfort target, and Comfort/Away/Sleep/Boost presets. |

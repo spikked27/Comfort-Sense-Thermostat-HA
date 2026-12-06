@@ -1,79 +1,126 @@
-# Thermostat dashboard
+# Dashboard cards
 
 [Overview](../README.md) · [User guide](USER_GUIDE.md)
 
-The thermostat has one target. The source selector chooses Auto, Average or a room;
-**Active room** lists all rooms Auto currently follows, including occupancy groups. Include both on your dashboard.
-Room occupancy sensors report the percentage of the moving window occupied, so a
-history graph explains why a room won. Medium uses 30 minutes of history.
+Comfort Sense includes its dashboard cards. Updating the integration updates the
+cards too; there is no separate frontend repository or JavaScript file to copy.
+The existing Comfort Sense logo and OLED-friendly black background are included.
 
-This example uses built-in Home Assistant cards. Replace the example entity IDs
-with those listed on your Comfort Sense device; names include your thermostat's
-configured name. Add temperature and occupancy entities for every configured room.
+## Add a card
+
+1. Install or update Comfort Sense and restart Home Assistant.
+2. Refresh the browser. Edit a dashboard, choose **Add card → By card**, and search
+   for **Comfort Sense**.
+3. Choose **Full**, **Medium**, or **Compact**. Use the visual editor to change the
+   size later. Leave **Thermostats** empty to include every Comfort Sense zone, or
+   select particular thermostats.
+
+Room names, sensor assignments, occupancy, available room choices, and zone names
+come from the integration. Adding, renaming, or removing a room updates the card
+and its history legends. An unavailable sensor retains its place and shows
+Offline. Changing readings does not reset the selected page, focused control,
+or pinned graph reading.
+
+| Size | What it shows |
+| --- | --- |
+| **Full** | All selected zones, temperature and preset controls, active rooms, occupancy, heat demand, PID status, and interactive temperature/room/occupancy history. Optional cooling and furnace runtime. |
+| **Medium** | The same zone controls in a narrower wall-panel layout. Tabs choose the zone; a separate History page keeps the main display clear. |
+| **Compact** | Current temperature, target, active room, heating state, and quick preset controls. Alarm preheating and manual holds remain visible. |
+
+### Full
+
+![Full Comfort Sense card with sample data](assets/card-full.png)
+
+### Medium
+
+![Medium Comfort Sense card with sample data](assets/card-medium.png)
+
+### Compact
+
+![Compact Comfort Sense card with sample data](assets/card-compact.png)
+
+*Previews use sample thermostat states.*
+
+## Tap for details
+
+Tap a temperature, room name, occupancy score, active-room label, heating state,
+heat demand, PID status, or equipment reading to open that entity's native
+**More Info** dialog. Each room's temperature and occupancy open their respective
+Comfort Sense sensors. Unavailable entities still open for troubleshooting.
+
+The plus/minus, power, preset, room selector, and navigation controls perform
+their labeled actions. Temperature changes use Comfort Sense's temporary manual
+hold; they do not overwrite the selected preset's temperature.
+
+Hover over a graph to inspect readings. Tap to pin a timestamp, drag to select
+another, or use arrow keys. Tap a value in the graph tooltip or a room legend to
+open More Info. Escape or the tooltip's × clears the selection.
+
+## Optional equipment
+
+Expand **Optional equipment** in the visual editor to choose:
+
+- **Actual furnace running sensor:** an on/off sensor or switch reporting physical
+  furnace operation. It supplies the orange graph shading and Furnace indicator.
+  Without it, each zone's graph uses its configured heating relay and labels the
+  shading **Heat call**.
+- **Daily furnace runtime:** a sensor reporting today's runtime in hours, for the
+  Today indicator and seven-day history. Without this sensor those displays hide.
+- **Furnace power:** an optional reading in watts.
+- **Additional cooling thermostats:** optional native climate controls on a
+  separate Cooling page. Leave empty to hide the page.
+
+Outdoor temperature is discovered from the zone's configuration. Heat demand is
+requested heater on-time over the PWM cycle, from 0–100%. Minimum run/off times
+and protection can change the actual timing. The physical furnace sensor and zone
+relay are different measurements; the card labels the selected source explicitly.
+
+## YAML examples
 
 ```yaml
-type: vertical-stack
-cards:
-  - type: thermostat
-    entity: climate.comfortsense_thermostat
-    name: Comfort Sense
-  - type: entities
-    title: Room and heating status
-    show_header_toggle: false
-    entities:
-      - entity: select.comfortsense_temperature_source
-        name: Follow
-      - entity: sensor.comfortsense_active_room
-        name: Currently following
-      - entity: sensor.comfortsense_heat_demand
-        name: Requested furnace on-time (%)
-      - entity: sensor.comfortsense_control_status
-        name: Control status
-      - entity: sensor.comfortsense_ready_by
-        name: Ready by
-      - entity: sensor.comfortsense_estimated_heating_start
-        name: Estimated heating start
-  - type: history-graph
-    title: Thermostat temperature and target
-    hours_to_show: 12
-    entities:
-      - climate.comfortsense_thermostat
-  - type: history-graph
-    title: Room temperatures
-    hours_to_show: 12
-    entities:
-      - entity: sensor.comfortsense_living_room_temperature
-        name: Living Room
-      - entity: sensor.comfortsense_bedroom_temperature
-        name: Bedroom
-      - entity: sensor.comfortsense_average_temperature
-        name: Average
-  - type: history-graph
-    title: Recent occupancy (%)
-    hours_to_show: 12
-    entities:
-      - entity: sensor.comfortsense_living_room_occupancy
-        name: Living Room
-      - entity: sensor.comfortsense_bedroom_occupancy
-        name: Bedroom
-  - type: history-graph
-    title: Active room history
-    hours_to_show: 12
-    entities:
-      - sensor.comfortsense_active_room
+type: custom:comfort-sense-card
+layout: full   # full, medium, or compact
 ```
 
-Heat demand is requested on-time over the PWM cycle. With a 20-minute cycle, 25%
-means about five minutes On. Its `nominal_on_minutes` attribute describes the
-request; minimum run/off times and safety checks can change actual timing. Shadow
-mode calculates proposals without operating the furnace. Use the physical relay's
-history or an HA History Stats helper to show **actual** heating time.
+The three entries in the card picker also work directly:
 
-Temperature values embedded in the climate's `rooms` diagnostic are internally
-Celsius. Use the room temperature entities or the climate's displayed
-`current_temperature` for dashboards; HA converts those to your preferred unit.
+```yaml
+type: custom:comfort-sense-medium-card
+```
 
-Older room-target number entities are removed in 0.3. Replace their cards with the
-thermostat dial and Active room sensor.
+To show selected zones and optional equipment:
 
-Open the Comfort Sense device page’s **Configuration** section for reaction, grouping tolerance, the overall Room protection buffer and tuning choices. Manual gain entities are hidden by default; they remain available in Advanced or can be revealed in entity settings. [Room protection](ROOM_PROTECTION.md).
+```yaml
+type: custom:comfort-sense-card
+layout: full
+entities:
+  - climate.example_thermostat
+furnace: binary_sensor.example_furnace_running
+runtime: sensor.example_furnace_hours_today
+```
+
+The original `custom:comfort-sense-dashboard` type and `tablet`, `wall`, and
+`summary` variants remain compatible. Their room lists are discovered from the
+integration.
+
+## Resources and upgrades
+
+Storage-managed dashboard resources register automatically with the integration
+version in the URL. An old `/local/comfort-sense-dashboard.js` registration is
+migrated to the packaged module. Other resources and dashboard layouts are left
+alone. Refresh an already-open browser after an integration update.
+
+If you manage dashboard resources in YAML, add this once and reload resources:
+
+```yaml
+lovelace:
+  resource_mode: yaml
+  resources:
+    - url: /comfort_sense_static/comfort-sense-card.js
+      type: module
+```
+
+The dashboard discovery API is read-only and works for normal and read-only HA
+users. It respects entity read permissions. The configuration console continues
+to require administrator access; service actions retain Home Assistant's normal
+permission checks.

@@ -22,6 +22,10 @@ def main():
     assert manifest['config_flow'] is True
     assert manifest['version']==tomllib.loads((ROOT/'pyproject.toml').read_text())['project']['version']
     assert manifest['integration_type']=='service'
+    assert (COMPONENT/'dashboard.py').is_file()
+    card=COMPONENT/'frontend/comfort-sense-card.js'
+    assert card.is_file(), 'The dashboard card must ship inside the integration'
+    assert 'comfort-sense-card-editor' in card.read_text(encoding='utf-8')
     assert (ROOT/'LICENSE').is_file()
     strings=json.loads((COMPONENT/'strings.json').read_text(encoding='utf-8'))
     translated=json.loads((COMPONENT/'translations/en.json').read_text(encoding='utf-8'))
