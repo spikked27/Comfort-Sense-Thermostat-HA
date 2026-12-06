@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.5a1
+
+- Package the Comfort Sense dashboard card with Full, Medium, and Compact layouts and a native HA visual editor. Existing tablet, wall, and summary configurations remain compatible.
+- Discover room names, sensor assignments, zone controls, and outdoor temperature from the integration. Keep current room displays and history legends consistent through configuration changes and temporary outages.
+- Open native More Info from entity readings, room temperatures and occupancy, heat demand, PID tuning status, heating state, equipment indicators, graph legends, and tooltip values. Keep direct controls for temperature, presets, power, and room selection.
+- Register and version dashboard resources automatically for storage-managed dashboards, migrating the previous standalone card URL. Include preview images and a YAML resource option.
+- Preserve navigation, focus, and pinned graph readings during live updates. Add browser coverage for all layouts and isolated HA coverage for discovery, permissions, and resource migration.
+
 ## 0.8.4a1
 
 - Start automatic model-gain adoption with up to 50% increases (25% decreases), tapering toward 5% as successful closed-loop tracking accumulates. Revisit full physical models hourly during establishment and every six hours after refinement. Calendar age alone does not earn confidence.

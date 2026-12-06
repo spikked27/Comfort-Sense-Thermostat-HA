@@ -1,0 +1,168 @@
+/* Browser checks against a fake HA API. Never connects to a household. */
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.resolve(__dirname,'..');
+
+(async()=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CONSOLE_BROWSER||undefined});
+  try{
+    const page=await browser.newPage({viewport:{width:1280,height:1150},deviceScaleFactor:1});
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',msg=>{if(msg.type()==='warning')console.log(msg.text());});
+    const logo=fs.readFileSync(path.join(root,'custom_components/comfort_sense/brand/icon@2x.png'));
+    await page.route('**/comfort_sense_static/icon.png',r=>r.fulfill({body:logo,contentType:'image/png'}));
+    await page.route('http://comfort.test/',r=>r.fulfill({body:'<!doctype html><html><body></body></html>',contentType:'text/html'}));
+    await page.goto('http://comfort.test/');
+    await page.setContent('<style>body{margin:0;background:#000;color:#edf1f0;font:14px system-ui}comfort-sense-card{display:block;max-width:1240px;margin:auto}</style>');
+    await page.addScriptTag({path:path.join(root,'custom_components/comfort_sense/frontend/comfort-sense-card.js')});
+    await page.evaluate(()=>{
+      customElements.define('ha-icon',class extends HTMLElement{
+        connectedCallback(){
+          const power=this.getAttribute('icon')==='mdi:power';
+          this.style.cssText='display:inline-flex;width:var(--mdc-icon-size,20px);height:var(--mdc-icon-size,20px);flex:none;align-items:center;justify-content:center;vertical-align:middle';
+          this.innerHTML=power?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2v10M6 5.5a9 9 0 1 0 12 0"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>';
+        }
+      });
+      const now=Date.now()/1000;
+      window.calls=[];window.more=[];
+      window.catalog={thermostats:[
+        {entity:'climate.upper',name:'Upstairs',source:'select.upper_source',relay:'switch.upper_heat',outdoor:'sensor.outside',active_room:'sensor.upper_active',demand:'sensor.upper_demand',status:'sensor.upper_status',
+          rooms:[{id:'living',name:'Living room',dynamic:true,temperature:'sensor.living_temp',occupancy:'sensor.living_occ'},{id:'bedroom',name:'Bedroom',dynamic:true,temperature:'sensor.bedroom_temp',occupancy:'sensor.bedroom_occ'}]},
+        {entity:'climate.lower',name:'Basement',source:'select.lower_source',relay:'switch.lower_heat',outdoor:'sensor.outside',active_room:'sensor.lower_active',demand:'sensor.lower_demand',status:'sensor.lower_status',
+          rooms:[{id:'office',name:'Office',dynamic:true,temperature:'sensor.office_temp',occupancy:'sensor.office_occ'}]}
+      ]};
+      const attr={temperature:68,current_temperature:67.4,min_temp:41,max_temp:80.6,temperature_unit:'°F',hvac_modes:['off','heat'],preset_mode:'comfort',preset_modes:['comfort','away','sleep','boost','manual'],active_room:'Living room',reaction_time:'medium',requested_duty_percent:55,observed_relay_on:true,outdoor_temperature:1.7,outdoor_temperature_unit:'°C',controller_temperature_unit:'°C',
+        rooms:{living:{temperature:19.67,occupancy:.84,occupied:true,weight:1},bedroom:{temperature:19.2,occupancy:.12,occupied:false,weight:0}},room_protection:{living:{name:'Living room'},bedroom:{name:'Bedroom'}}};
+      window.h={config:{time_zone:'America/New_York',unit_system:{temperature:'°F'}},locale:{language:'en-US'},entities:{},states:{
+        'climate.upper':{state:'heat',attributes:attr},
+        'climate.lower':{state:'heat',attributes:{...attr,current_temperature:65.2,temperature:64.4,preset_mode:'away',active_room:'Average',observed_relay_on:false,requested_duty_percent:0,rooms:{office:{temperature:18.44,occupancy:0,weight:0}},room_protection:{office:{name:'Office'}}}},
+        'select.upper_source':{state:'Auto',attributes:{options:['Auto','Average','Living room','Bedroom']}},
+        'select.lower_source':{state:'Average',attributes:{options:['Auto','Average','Office']}},
+        'binary_sensor.furnace':{state:'on',attributes:{}},'sensor.runtime':{state:'2.1',attributes:{unit_of_measurement:'h'}},'sensor.power':{state:'420',attributes:{}},
+        'sensor.outside':{state:'35.1',attributes:{unit_of_measurement:'°F'}}
+      },callService:async(...args)=>window.calls.push(args),callWS:async msg=>{
+        if(msg.type==='comfort_sense/dashboard')return JSON.parse(JSON.stringify(window.catalog));
+        if(msg.type==='history/history_during_period')return Object.fromEntries(msg.entity_ids.map(id=>[id,
+          [now-6*3600,now-4*3600,now-2*3600,now-600].map((time,i)=>({lu:time,s:id.startsWith('climate.')?'heat':id.startsWith('switch.')||id.startsWith('binary_sensor.')?i%2?'on':'off':'2.1',a:id.startsWith('climate.')?{...h.states[id].attributes,current_temperature:66.5+i*.3,temperature:68}: {}}))]));
+        throw new Error('Unexpected API '+msg.type);
+      }};
+      window.card=document.createElement('comfort-sense-card');
+      card.addEventListener('hass-more-info',event=>more.push({entity:event.detail.entityId,bubbles:event.bubbles,composed:event.composed}));
+      card.setConfig({layout:'full',furnace:'binary_sensor.furnace',runtime:'sensor.runtime',power:'sensor.power'});
+      document.body.append(card);card.hass=h;
+    });
+    await page.waitForFunction(()=>card._catalogAt&&card._historyLast);
+    assert.equal(await page.locator('.zone').count(),2);
+    assert.equal(await page.locator('[data-zone-title="0"]').textContent(),'Upstairs');
+    assert.equal(await page.locator('[data-following="0"]').textContent(),'Living room');
+    const expected=[
+      ['[data-zone="0"] .zone-title','climate.upper'],['[data-reading="0"]','climate.upper'],
+      ['[data-following="0"]','sensor.upper_active'],['[data-demand="0"]','sensor.upper_demand'],
+      ['[data-zone="0"] [data-room-temp="0-0"]','sensor.living_temp'],['[data-zone="0"] .room-score','sensor.living_occ'],
+      ['[data-status="0"]','switch.upper_heat'],['[data-global-more="outdoor"]','sensor.outside'],
+      ['[data-global-more="furnace"]','binary_sensor.furnace'],['[data-global-more="runtime"]','sensor.runtime']
+    ];
+    for(const [selector,entity] of expected){await page.locator(selector).first().click();assert.equal(await page.evaluate(()=>more.at(-1).entity),entity);}
+    assert.deepEqual(await page.evaluate(()=>more.map(x=>[x.bubbles,x.composed]).every(x=>x.every(Boolean))),true);
+    assert.equal(await page.evaluate(()=>calls.length),0,'Readings must never change equipment');
+    await page.locator('[data-action="plus"][data-index="0"]').click();
+    assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['climate','set_temperature',{entity_id:'climate.upper',temperature:69}]);
+    await page.locator('[data-action="preset"][data-index="0"][data-preset="away"]').click();
+    assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['climate','set_preset_mode',{entity_id:'climate.upper',preset_mode:'away'}]);
+    await page.locator('[data-source="0"]').selectOption('Bedroom');
+    assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['select','select_option',{entity_id:'select.upper_source',option:'Bedroom'}]);
+    await page.locator('[data-tab="history"]').click();
+    await page.locator('[data-range="12"]').click();
+    await page.waitForFunction(()=>card._historyRange===12);
+    const graph=page.locator('[data-chart="0-rooms"]');await graph.click({position:{x:200,y:40}});
+    const selected=await page.evaluate(()=>card._graphSelections.get(card.shadowRoot.querySelector('[data-chart="0-rooms"]')).time);
+    await graph.locator('.graph-tooltip-row').first().click();
+    assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.living_temp');
+    // A room update must keep the same controls, focus, page, range and graph cursor.
+    await page.evaluate(()=>{
+      window.graphNode=card.shadowRoot.querySelector('[data-chart="0-rooms"]');
+      window.sourceNode=card.shadowRoot.querySelector('[data-source="0"]');
+      window.roomNode=card.shadowRoot.querySelector('[data-room="0-0"]');
+      graphNode.focus();
+      const room={id:'utility',name:'Utility',dynamic:true,temperature:'sensor.utility_temp',occupancy:'sensor.utility_occ'};
+      catalog.thermostats[0].rooms.push(room);catalog.thermostats[0].rooms[0].name='Lounge';
+      h.states['climate.upper'].attributes.rooms.utility={temperature:18.5,occupancy:.67,occupied:true,weight:0};
+      h.states['climate.upper'].attributes.room_protection.utility={name:'Utility'};
+      return card._loadCatalog();
+    });
+    assert.equal(await page.evaluate(()=>card._tab),'history');
+    assert.equal(await page.evaluate(()=>card._hours),12);
+    assert.equal(await page.evaluate(()=>graphNode===card.shadowRoot.querySelector('[data-chart="0-rooms"]')),true);
+    assert.equal(await page.evaluate(()=>sourceNode===card.shadowRoot.querySelector('[data-source="0"]')),true);
+    assert.equal(await page.evaluate(()=>roomNode===card.shadowRoot.querySelector('[data-room="0-0"]')),true);
+    assert.equal(await page.evaluate(()=>card.shadowRoot.activeElement===graphNode),true);
+    assert.equal(await page.evaluate(()=>card._graphSelections.get(graphNode).time),selected);
+    assert.equal(await page.locator('[data-room-legend="0"]').getByText('Lounge',{exact:true}).count(),1);
+    assert.equal(await page.locator('[data-room-legend="0"]').getByText('Utility',{exact:true}).count(),1);
+    // Sensor outages retain membership; removals remove the current room and its legend.
+    await page.evaluate(()=>{h.states['climate.upper']={...h.states['climate.upper'],state:'unavailable'};card.hass={...h};});
+    assert.equal(await page.locator('[data-zone="0"] .room').count(),3);
+    assert.equal(await page.locator('[data-room-temp="0-0"]').textContent(),'Offline');
+    await page.evaluate(()=>{h.states['climate.upper'].state='heat';catalog.thermostats[0].rooms=catalog.thermostats[0].rooms.filter(r=>r.id!=='bedroom');return card._loadCatalog();});
+    assert.equal(await page.locator('[data-zone="0"] .room').count(),2);
+    assert.equal(await page.locator('[data-room-legend="0"]').getByText('Bedroom',{exact:true}).count(),0);
+    // Renamed registry IDs are used by More Info without a dashboard edit.
+    await page.evaluate(()=>{catalog.thermostats[0].rooms[0].temperature='sensor.renamed_lounge';return card._loadCatalog();});
+    await page.locator('[data-tab="overview"]').click();
+    await page.locator('[data-room-temp="0-0"]').click();
+    assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.renamed_lounge');
+    // Reconnects with newly configured thermostats preserve selected graph readings.
+    await page.locator('[data-tab="history"]').click();
+    await graph.focus();
+    await page.evaluate(()=>{catalog.thermostats.push({...catalog.thermostats[1],entity:'climate.third',name:'Workshop'});h.states['climate.third']=h.states['climate.lower'];return card._loadCatalog();});
+    assert.equal(await page.evaluate(()=>card._graphSelections.get(card.shadowRoot.querySelector('[data-chart="0-rooms"]')).time),selected);
+    assert.equal(await page.evaluate(()=>card.shadowRoot.activeElement?.dataset.chart),'0-rooms');
+    await page.evaluate(()=>{catalog.thermostats.pop();return card._loadCatalog();});
+    // Use the default, medium and compact entries from the native card picker.
+    assert.equal(await page.evaluate(()=>window.customCards.filter(c=>c.type.startsWith('comfort-sense-')).length),3);
+    if(process.env.RENDER_CARD){
+      await page.evaluate(()=>{h.states['climate.upper'].attributes.active_room='Lounge';card._update(true);card._tab='overview';card._showPage();});
+      await page.locator('comfort-sense-card').screenshot({path:path.join(root,'docs/assets/card-full.png')});
+    }
+    for(const [layout,width] of [['medium',480],['medium',320],['compact',360],['full',360]]){
+      await page.setViewportSize({width,height:1100});
+      await page.evaluate(async layout=>{card.setConfig({layout,furnace:'binary_sensor.furnace',runtime:'sensor.runtime'});card.hass=h;await card._loadCatalog();card._tab='overview';card._showPage();},layout);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,layout+' overflow at '+width);
+      if(layout==='compact')assert.equal(await page.locator('.overview-panel').isVisible(),true);
+      await page.locator('[data-reading="0"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'climate.upper');
+      if(layout==='medium'){
+        await page.locator('[data-zone-tab="1"]').click();
+        assert.equal(await page.locator('[data-zone="1"]').isVisible(),true);
+        await page.locator('[data-reading="1"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'climate.lower');
+        await page.locator('[data-zone-tab="0"]').click();
+      }
+      if(process.env.RENDER_CARD&&((layout==='medium'&&width===480)||layout==='compact'))await page.locator('comfort-sense-card').screenshot({path:path.join(root,'docs/assets/card-'+layout+'.png')});
+    }
+    // Editor uses HA selectors and preserves its optional section while HA refreshes.
+    await page.evaluate(()=>{
+      const C=customElements.get('comfort-sense-card');window.editor=C.getConfigElement();
+      editor.setConfig({type:'custom:comfort-sense-card',layout:'full'});editor.hass=h;document.body.append(editor);
+      editor.addEventListener('config-changed',e=>window.edited=e.detail.config);
+      editor.shadowRoot.querySelector('details').open=true;
+      const form=editor.shadowRoot.querySelector('[data-main]');
+      form.dispatchEvent(new CustomEvent('value-changed',{bubbles:true,composed:true,detail:{value:{layout:'compact',entities:['climate.lower']}}}));
+      editor.hass={...h};
+    });
+    assert.equal(await page.evaluate(()=>edited.layout),'compact');
+    assert.deepEqual(await page.evaluate(()=>edited.entities),['climate.lower']);
+    assert.equal(await page.evaluate(()=>editor.shadowRoot.querySelector('details').open),true);
+    assert.deepEqual(await page.evaluate(()=>editor.shadowRoot.querySelector('[data-main]').schema.find(s=>s.name==='entities').selector.entity.filter),{domain:'climate',integration:'comfort_sense'});
+    await page.evaluate(()=>{card.setConfig({...edited});card.hass=h;return card._loadCatalog();});
+    assert.equal(await page.locator('[data-zone="0"] .zone-title').textContent(),'Basement');
+    assert.equal(await page.locator('.zone').count(),1);
+    await page.setViewportSize({width:800,height:1100});
+    await page.evaluate(()=>{card.setConfig({variant:'tablet',zones:[{entity:'climate.upper',name:'Old name',source:'select.old_source'}]});card.hass=h;return card._loadCatalog();});
+    await page.locator('[data-demand="0"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.upper_demand');
+    await page.locator('[data-following="0"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.upper_active');
+    assert.equal(await page.locator('[data-zone-title="0"]').textContent(),'Upstairs');
+    assert.deepEqual(errors,[]);
+    console.log('PASS: all layouts, More Info, actions, auto discovery, changes, outages, focus, graph selection, editor and narrow screens.');
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

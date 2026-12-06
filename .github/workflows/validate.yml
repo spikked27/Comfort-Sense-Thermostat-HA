@@ -43,3 +43,7 @@ jobs:
       - run: node scripts/console_smoke.cjs
         env:
           NODE_PATH: /tmp/comfort-browser/node_modules
+      - run: node --test scripts/card_controls.cjs
+      - run: node scripts/card_smoke.cjs
+        env:
+          NODE_PATH: /tmp/comfort-browser/node_modules

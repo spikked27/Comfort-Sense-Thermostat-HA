@@ -204,3 +204,5 @@ async def async_setup_panel(hass):
         config_panel_domain=DOMAIN,module_url=f"{URL}/comfort-sense.js?v={version}")
     websocket_api.async_register_command(hass,ws_console)
     websocket_api.async_register_command(hass,ws_save)
+    from .dashboard import async_setup_dashboard
+    await async_setup_dashboard(hass,version)
