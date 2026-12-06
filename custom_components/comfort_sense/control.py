@@ -179,7 +179,9 @@ class PID:
 
     def tune(self, kp, ki, kd=0.0):
         """Hold the last output on gain changes; derivative remains on measurement."""
-        if self.previous is not None and self.last_target is not None:
+        if self.terms.get("active") is False:
+            self.integral = 0.0
+        elif self.previous is not None and self.last_target is not None:
             self.integral += (self.kp - kp) * (self.last_target - self.previous)
         self.kp, self.ki, self.kd = kp, ki, kd
         self.integral = clamp(self.integral, -0.5, 1)
@@ -187,7 +189,7 @@ class PID:
 
 @dataclass
 class Relay:
-    """Fixed-window slow PWM with carried duty debt for sub-minimum pulses.
+    """Live PWM budget charged against observed relay time.
 
     A 5% demand can earn one 5-minute pulse over several 20-minute windows.
     Output decisions are based on observed relay state, never command success alone.
@@ -201,16 +203,24 @@ class Relay:
     observed: bool | None = None
     start: float | None = None
     wake: bool = False
+    accounted_at: float | None = None
+    budget_duty: float = 0.0
 
     def observe(self, now, on):
+        if self.accounted_at is not None and self.observed:
+            self.credit -= max(0, now-self.accounted_at)
+        self.accounted_at = now
         if self.observed is None or self.observed != on:
             self.changed = now
             self.observed = on
 
     def replan(self, now, wake=False):
         """Replace the old target's budget without resetting observed dwell."""
+        if self.observed is not None:
+            self.observe(now,self.observed)
         self.start = None
         self.credit = 0.0
+        self.budget_duty = 0.0
         self.pulse_end = now
         self.wake = wake
 
@@ -221,27 +231,25 @@ class Relay:
             self.credit = 0.0
             self.pulse_end = now
             self.start = now
+            self.budget_duty = 0.0
             return False
-        if duty <= 0:
-            self.credit = 0.0
-            self.pulse_end = now
+        duty=clamp(duty)
         if self.start is None:
             self.start = now - self.window
         if now - self.start >= self.window:
             self.start = now
-            self.credit = min(self.credit + clamp(duty) * self.window, 2 * self.window)
-            if self.credit >= self.min_on or self.wake and duty > 0:
-                length = min(max(self.credit, self.min_on), self.window)
-                # Avoid an off interval shorter than min_off inside the window.
-                if self.window - length < self.min_off:
-                    length = self.window
-                self.credit -= length
-                # Reserve a full pulse after the remaining off protection;
-                # otherwise a minimum pulse can expire before it may start.
-                begin = now if on else max(now, self.changed + self.min_off)
-                self.pulse_end = begin + length
-            self.wake = False
-        wanted = now < self.pulse_end and duty > 0
+            self.credit = min(max(-self.window,self.credit) + duty*self.window, 2*self.window)
+        else:
+            # Revise the running allocation, rather than waiting for another
+            # window. Delivered time has already been debited by observe().
+            self.credit=min(self.credit+(duty-self.budget_duty)*self.window,2*self.window)
+        self.budget_duty=duty
+        if duty<=0:
+            self.credit=min(0,self.credit)
+        if on:self.wake=False
+        wanted = duty>0 and (self.credit>0 if on else self.credit>=self.min_on or self.wake)
+        begin=now if on else max(now,self.changed+self.min_off)
+        self.pulse_end=begin+max(0,self.credit)
         if wanted != on and now - self.changed < (self.min_on if on else self.min_off):
             return on
         return wanted

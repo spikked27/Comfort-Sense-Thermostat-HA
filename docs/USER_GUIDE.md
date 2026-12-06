@@ -49,6 +49,13 @@ Comfort Sense estimates how early to warm that room. A validated model uses heat
 response, outdoor heat loss and delivery delay. Before learning is ready, it uses
 your fallback warm-up rate. **Maximum morning preheat** bounds the lead time.
 
+Automatic PID tuning can make bounded hourly adjustments during the first day,
+starting after six hours and three heating cycles if independent later observations
+confirm the response. The room and Average learning statuses show this early stage.
+Full outdoor-loss and arrival prediction models still need at least 48 hours plus
+validation. Shadow mode evaluates proposed control but pauses thermal identification
+without zone heat feedback. Manual PID values remain unchanged.
+
 Morning rooms have priority while their plans are active. Sleep permits morning
 warm-up; Away suppresses it. Manual Boost temporarily overrides the plan. Several
 morning rooms use the largest scheduled demand, within relay and temperature limits.
@@ -59,6 +66,28 @@ or allowed lead cannot support the requested arrival. True is still an estimate,
 not a guarantee of hitting the target under every weather condition.
 
 ## Manual or automatic tuning
+
+Automatic tuning needs no manual gain edits. During establishment it can increase
+gains by up to 50% per new hour of validated observations; model-driven decreases
+are capped at 25%. As confirmed heating cycles hold the selected target closely,
+the adjustment bound tapers toward 5%. Idle calendar time, Shadow, outages and
+unselected rooms do not count as successful tracking.
+
+After the full outdoor-loss model is validated, a separate delay-aware loop can
+refine the P/I response together if a stable target has persistent undershoot or
+overshoot. It waits for the measured heating delay, evaluates a bounded trial
+over a separate response window, and restores the previous tune if measured
+tracking worsens. Successful learning reduces subsequent changes. Sustained
+error can reopen larger corrections; failed trials reduce the trial step size.
+This preserves the model-derived integral time instead of simply increasing I
+until delayed cycling becomes worse. Manual tuning is never adjusted.
+
+The diagnostic shows **Establishing control**, **Refining control** or **Fine
+tuning**, plus adjustment size, successful tracking hours and trial results.
+Early tuning still means a local heating-response estimate; learning the full
+outdoor model has separate quality gates. Room and Average controllers retain
+their own learned adjustments; an occupancy group evaluates its own combined
+control and does not stack all of its members' response multipliers.
 
 Choose independently in each room's settings. Average's gains and mode are in
 **Configure → Advanced → Average PID tuning**.
@@ -141,6 +170,9 @@ attributes. Manual tuning is reported explicitly.
   outdoor-loss model is still collecting (on releases supporting early tuning).
 - **Validated:** every selected automatic controller is using an accepted full model.
   A rejected newer candidate does not discard the working model.
+- **Establishing / Refining / Fine tuning:** an accepted full model is in use and
+  automatic control refinement is active. These replace the generic Validated
+  label when adaptive tracking evidence is available; none means learning stops.
 - **Mixed automatic/manual:** selected rooms use different tuning modes.
 - **Paused:** Shadow, Off, a missing outdoor reading, or unavailable/failed relay
   feedback prevents trustworthy learning. Accepted model details remain visible.

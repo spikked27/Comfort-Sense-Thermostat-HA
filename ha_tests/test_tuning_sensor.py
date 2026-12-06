@@ -47,7 +47,7 @@ async def test_native_sensor_is_enabled_diagnostic_and_converts_rate_units(hass,
         await hass.async_block_till_done()
         service.assert_not_called()
     state = hass.states.get(eid)
-    assert state.state == "validated"
+    assert state.state == "establishing"
     assert state.attributes["outdoor_temperature"] == 41
     assert state.attributes["temperature_unit"] == "°F"
     assert state.attributes["controllers"]["room"]["prediction_rate_rmse"] == .54
@@ -55,7 +55,7 @@ async def test_native_sensor_is_enabled_diagnostic_and_converts_rate_units(hass,
     runtime.learning_status["room"] = "Rejected: next fit failed"
     runtime.notify()
     await hass.async_block_till_done()
-    assert hass.states.get(eid).state == "validated"
+    assert hass.states.get(eid).state == "establishing"
 
 
 async def test_each_entry_has_its_own_sensor_and_reload_reuses_identity(hass, freezer):

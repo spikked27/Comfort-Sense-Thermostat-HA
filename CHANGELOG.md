@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.4a1
+
+- Start automatic model-gain adoption with up to 50% increases (25% decreases), tapering toward 5% as successful closed-loop tracking accumulates. Revisit full physical models hourly during establishment and every six hours after refinement. Calendar age alone does not earn confidence.
+- Automatically refine proportional and integral response together after a validated full model, confirmed heating/cooling and a stable-target window long enough for the measured delivery delay. Evaluate feedback adjustments over a separate delayed-response window; roll back worsening trials and use smaller subsequent steps. Preserve model-derived integral time and bounded control authority.
+- Keep accepted automatic adjustments and tracking confidence across compatible restarts, while restarting observation windows and discarding incomplete trials. Manual modes, Shadow/Off, unavailable inputs, failed actuation, preheat overrides and changing room membership cannot silently train the active controller.
+- Report Establishing control, Refining control and Fine tuning in the thermostat diagnostic, with the current adjustment bound, tracking evidence, pending evaluations and rejected adjustments. A validated physical model does not mean control learning has finished.
+- Begin bounded automatic room and Average PID tuning from validated local heating responses during the first day. Early fitting becomes eligible after six hours and three heating cycles, retries hourly, and retains independent validation; elapsed time alone never guarantees acceptance.
+- Keep fuller outdoor heat-loss and arrival models behind the existing 48-hour validation gates. Select response speed from delivery delay rather than a potentially multi-day cooling time constant. Manual tuning choices remain unchanged.
+- Update PWM allocations while a call is running. Increasing demand extends the call, 100% continues across windows, and observed on-time accounting preserves minimum on/off protection and carried timing debt. PID remains active throughout.
+- Pause thermal identification in Shadow mode and exclude Off, failed-command and uncontrolled legacy observations. Retain existing models, sensor configuration, occupancy history, schedules and branding.
+- Expose early/full tuning stages and preserve matched early tuning across restart. Restart HA after updating to activate Python changes.
+
 ## 0.8.3a2
 
 - Add one enabled PID tuning status diagnostic sensor per thermostat, including Average and occupancy groups. Report Learning, Early tuning, Validated, Manual, Mixed or Paused without changing heating control.

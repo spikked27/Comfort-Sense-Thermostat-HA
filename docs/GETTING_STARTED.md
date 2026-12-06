@@ -95,9 +95,14 @@ relay commands. Review the new device's entities:
 - **Morning plan:** a plausible lead time and reachability estimate?
 
 Thermal learning needs room and outdoor temperatures plus observed relay states.
-At least 48 hours and twelve heating transitions are required. That is a minimum,
-not a promise of an accepted model; nearly constant heating or noisy data can need
-more useful observations.
+During active control, early PID tuning can begin after six hours and at least three
+heating cycles, when later independent observations confirm the heating response.
+It retries hourly and adjusts gains gradually; useful changes are intended during
+the first day, subject to enough clear heating and cooling data. The full outdoor
+heat-loss model still needs at least 48 hours and twelve heating transitions.
+Neither duration guarantees acceptance. Shadow mode pauses thermal identification:
+another thermostat's heating cannot be attributed to the ESP relay. Shadow remains
+useful for checking sensor selection, occupancy, schedules and proposed demand.
 
 ## 5. Switch to active control
 

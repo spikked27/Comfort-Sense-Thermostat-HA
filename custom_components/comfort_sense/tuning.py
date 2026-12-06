@@ -8,7 +8,8 @@ temperature error or the probability of a correct PID output.
 from datetime import datetime, timezone
 import math
 
-TUNING_STATES = ["learning", "early_tuning", "validated", "manual", "mixed", "paused", "no_active_room"]
+TUNING_STATES = ["learning", "early_tuning", "validated", "establishing", "refining", "fine_tuning",
+                 "manual", "mixed", "paused", "no_active_room"]
 MODEL_MAX_AGE = 14 * 86400
 
 
@@ -92,6 +93,7 @@ def report(snapshot):
             "outdoor_model_validated": model is not None,
             "outdoor_coefficient": round(model["loss_rate"] / model["heat_rate"], 6) if model else None,
             "outdoor_coefficient_unit": "duty fraction per °C",
+            "automatic_adjustment": snapshot.get("adaptation", {}).get(rid, {}),
         })
         if fit:
             row["next_step"] = ("Accepted full model remains available; new candidates must pass validation" if model else
@@ -116,10 +118,19 @@ def report(snapshot):
               "validated" if all(r["status"] == "validated" for r in active) else
               "early_tuning" if all(r["status"] in ("validated", "early_tuning") for r in active) else "learning")
     outdoor = snapshot["outdoor_compensation"]
+    adjustment = ([snapshot.get("group_adaptation", {})] if snapshot.get("controller") == "_group" else
+                  [r["automatic_adjustment"] for r in active if r["tuning_mode"] == "auto"])
+    adjustment = [a for a in adjustment if a]
+    phase = next((stage for stage in ("establishing", "refining", "fine_tuning")
+                  if any(a["stage"] == stage for a in adjustment)), None)
+    if status == "validated" and phase:
+        status = phase
     return {
         "status": status,
         "active_source": snapshot["active_source"],
         "control_reason": snapshot["reason"],
+        "automatic_adjustment_stage": phase,
+        "automatic_step_limit_percent": max((a["maximum_adjustment_percent"] for a in adjustment), default=None),
         "active_controllers": [r["name"] for r in active],
         "data_readiness_percent": min((r["data_readiness_percent"] for r in active if r["tuning_mode"] == "auto"), default=None),
         "readiness_meaning": "Collection prerequisites only; 100% does not mean validated or 100% PID accuracy",

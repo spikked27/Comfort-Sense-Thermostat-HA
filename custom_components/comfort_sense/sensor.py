@@ -58,6 +58,9 @@ class PIDTuning(ComfortSenseEntity, SensorEntity):
             "actual": r.actual, "reason": r.reason,
             "outdoor_sensor": r.config["outdoor_sensor"], "outdoor": r.outdoor,
             "outdoor_compensation": dict(r.outdoor_compensation()),
+            "adaptation": getattr(r, "adaptation_summary", lambda: {})(),
+            "group_adaptation": getattr(r, "group_adaptation", None).summary() if getattr(r, "group_adaptation", None) else {},
+            "controller": key,
         }
         # A 14-day buffer is too large to scan in HA's event loop.
         self._report = await self.hass.async_add_executor_job(report, snapshot)

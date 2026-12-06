@@ -421,7 +421,10 @@
           "manual": "Manual",
           "mixed": "Mixed automatic/manual",
           "paused": "Paused",
-          "no_active_room": "No active room"
+          "no_active_room": "No active room",
+          "establishing": "Establishing control",
+          "refining": "Refining control",
+          "fine_tuning": "Fine tuning"
         }
       }
     }

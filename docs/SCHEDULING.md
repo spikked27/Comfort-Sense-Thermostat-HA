@@ -48,7 +48,9 @@ Heat/Off selection is restored after restart; an Off thermostat remains Off. New
 
 Normal heating observations identify each room's heat delivery delay, heating rate
 and outdoor heat loss. Automatic PID tuning and the warm-up planner share those
-validated models. Initially, a conservative fallback rate plans warm-up. A model
+validated models. Early PID-only tuning can begin during the first day after
+six hours and three clear heating cycles; it does not enable learned arrival
+predictions. Initially, a conservative fallback rate plans warm-up. A full model
 needs at least 48 hours, 400 valid samples and 12 heating transitions, plus validation;
 48 hours alone does not guarantee acceptance. Outdoor and relay observations are
 required for learning. Manual PID remains available independently of preheating.
