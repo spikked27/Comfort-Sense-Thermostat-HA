@@ -42,7 +42,7 @@ async def test_native_sensor_is_enabled_diagnostic_and_converts_rate_units(hass,
     runtime.room_data["_average"]["active"] = False
     runtime.config["shadow"] = False
     runtime.mode = "heat"
-    with patch.object(hass.services, "async_call", new_callable=AsyncMock) as service:
+    with patch.object(type(hass.services), "async_call", new_callable=AsyncMock) as service:
         runtime.notify()
         await hass.async_block_till_done()
         service.assert_not_called()
