@@ -768,11 +768,13 @@ class Runtime:
                 if membership != self.group_adaptation_members:
                     self.group_adaptation = AdaptivePID()
                     self.group_adaptation_members = membership
-                self.group_adaptation.base_gains = gains
                 group_models = [self.model(rid, now) or self.early_response(rid, now) for rid in membership]
                 if all(next(r for r in self.rooms if r["id"] == rid)["tuning_mode"] == "auto" for rid in membership) and all(group_models):
                     raw = [m.gains(self.config["pwm_seconds"]) for m in group_models]
                     gains = (min(g[0] for g in raw), min(g[1] for g in raw), 0.0)
+                    previous = self.group_adaptation.base_gains
+                    if previous and any(not math.isclose(a,b,rel_tol=.01,abs_tol=1e-9) for a,b in zip(previous,gains)):
+                        self.group_adaptation.pause()
                     self.group_adaptation.base_gains = gains
                     gains = (min(2, gains[0]*self.group_adaptation.gain_scale),
                              min(.001, gains[1]*self.group_adaptation.gain_scale), gains[2])

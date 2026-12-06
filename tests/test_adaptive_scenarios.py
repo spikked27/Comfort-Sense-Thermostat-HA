@@ -11,10 +11,11 @@ async def simulate(adaptive=True, delay=3900, hours=48, weather=False, source="a
     now = datetime(2026, 12, 1, tzinfo=timezone.utc)
     hass = boundary.Hass()
     entry = SimpleNamespace(entry_id="adaptive", options={}, data={"heater": "switch.heat", "shadow": False,
-        "outdoor_sensor": "sensor.outdoor", "room_buffer": 0, "comfort_temperature": 20, "rooms": [boundary.room()]})
+        "outdoor_sensor": "sensor.outdoor", "room_buffer": 0, "comfort_temperature": 20,
+        "rooms": [boundary.room(), boundary.room("b")] if source == "Group" else [boundary.room()]})
     r = boundary.runtime.Runtime(hass, entry)
     r.mode = "heat"
-    r.source = source
+    r.source = "Auto" if source == "Group" else source
     r.store.async_delay_save = lambda *args: None
     for rid in r.pids:
         model = boundary.runtime.ThermalModel(.83, .095, model_bias, delay, .1, .8, now.timestamp(), 1000)
@@ -37,10 +38,14 @@ async def simulate(adaptive=True, delay=3900, hours=48, weather=False, source="a
                                  ("sensor.a", round(temperature/.03)*.03, "°C"), ("sensor.outdoor", outside, "°C")):
             hass.values[eid] = SimpleNamespace(state=str(value), attributes={"unit_of_measurement": unit},
                                                last_reported=now, last_updated=now)
+        if source == "Group":
+            hass.values["sensor.b"] = hass.values["sensor.a"]
+            for rid in ("a", "b"):
+                hass.values["binary_sensor."+rid] = SimpleNamespace(state="on", attributes={}, last_reported=now, last_updated=now)
         r.last_fit = r.last_early_fit = now.timestamp()
         await r.tick()
         key = "_average" if source == "Average" else "a"
-        state = r.adaptation[key]
+        state = r.group_adaptation if source == "Group" else r.adaptation[key]
         if first_change is None and state.adjustments:
             first_change = step/120
         if on != r.proposed:
@@ -60,7 +65,7 @@ async def simulate(adaptive=True, delay=3900, hours=48, weather=False, source="a
               "first_day_mae_C": sum(abs(e) for e in errors[:2880])/2880,
               "max_overshoot_C": max(errors), "min_error_C": min(errors),
               "shortest_run": min(runs[1:]), "checkpoints": checkpoints,
-              "final": r.adaptation[key].summary(), "errors": errors}
+              "final": state.summary(), "errors": errors}
     await r.stop()
     await boundary.asyncio.gather(*hass.tasks, return_exceptions=True)
     return result
@@ -78,7 +83,7 @@ class AdaptiveScenarioTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(learned["shortest_run"], 300)
 
     async def test_average_and_long_delay_weather_changes_remain_bounded(self):
-        for source, delay in (("Average", 1800), ("a", 5400)):
+        for source, delay in (("Average", 1800), ("a", 5400), ("Group", 3900)):
             with self.subTest(source=source, delay=delay):
                 learned = await simulate(source=source, delay=delay, weather=True)
                 self.assertLess(learned["max_overshoot_C"], .75)
