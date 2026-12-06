@@ -1,17 +1,74 @@
 """Control and learning diagnostics, accessible to dashboards and automations."""
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass
 from homeassistant.const import UnitOfTemperature
+from homeassistant.const import EntityCategory
+from homeassistant.core import callback
+from homeassistant.util import dt as dt_util
+from dataclasses import asdict
 from datetime import datetime, timezone
 from .scheduling import choose
 from .const import AVERAGE, DOMAIN
 from .entity import ComfortSenseEntity
+from .tuning import TUNING_STATES, report
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     runtime = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([Status(runtime), Duty(runtime), ActiveRoom(runtime),
+    async_add_entities([Status(runtime), Duty(runtime), ActiveRoom(runtime), PIDTuning(runtime),
         ComfortDeadline(runtime), ComfortDeadline(runtime,start=True),
         *[RoomTemperature(runtime,r) for r in runtime.plants], *[RoomOccupancy(runtime,r) for r in runtime.rooms]])
+
+
+class PIDTuning(ComfortSenseEntity, SensorEntity):
+    """One automatically discovered diagnostic per thermostat; never changes PID."""
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = TUNING_STATES
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "pid_tuning_status"
+    _attr_icon = "mdi:chart-bell-curve-cumulative"
+
+    def __init__(self, runtime):
+        super().__init__(runtime, "pid_tuning_status", "PID tuning status")
+        self._report = {}
+
+    async def async_added_to_hass(self):
+        self.async_on_remove(self.runtime.subscribe(self._runtime_changed))
+        await self.async_update()
+
+    @callback
+    def _runtime_changed(self):
+        self.async_schedule_update_ha_state(True)
+
+    async def async_update(self):
+        r = self.runtime
+        key, _, members = r.primary_controller()
+        selected = members if key == "_group" else [key] if key else []
+        snapshot = {
+            "now": dt_util.utcnow().timestamp(),
+            "temperature_unit": self.hass.config.units.temperature_unit,
+            "plants": [dict(p) for p in r.plants],
+            "samples": {rid: list(data) for rid, data in r.samples.items()},
+            "models": {rid: asdict(model) for rid, model in r.models.items()},
+            "early_models": {rid: asdict(model) for rid, model in getattr(r, "early_models", {}).items()},
+            "early_applied": list(getattr(r, "early_gains", {})),
+            "applied": dict(r.applied), "learning_status": dict(r.learning_status),
+            "average_complete": r.room_data.get(AVERAGE, {}).get("complete_membership", False),
+            "selected": selected, "active_source": r.active_source,
+            "shadow": r.config["shadow"], "mode": r.mode,
+            "actual": r.actual, "reason": r.reason,
+            "outdoor_sensor": r.config["outdoor_sensor"], "outdoor": r.outdoor,
+            "outdoor_compensation": dict(r.outdoor_compensation()),
+        }
+        # A 14-day buffer is too large to scan in HA's event loop.
+        self._report = await self.hass.async_add_executor_job(report, snapshot)
+
+    @property
+    def native_value(self):
+        return self._report.get("status")
+
+    @property
+    def extra_state_attributes(self):
+        return {k: v for k, v in self._report.items() if k != "status"}
 
 
 class ActiveRoom(ComfortSenseEntity, SensorEntity):

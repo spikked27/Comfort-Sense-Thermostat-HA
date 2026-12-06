@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.3a2
+
+- Add one enabled PID tuning status diagnostic sensor per thermostat, including Average and occupancy groups. Report Learning, Early tuning, Validated, Manual, Mixed or Paused without changing heating control.
+- Expose observation readiness, accepted-model validation results and current outdoor compensation. Keep collection readiness separate from tuning accuracy; 100% readiness does not mean a candidate passed validation.
+- Show outdoor temperature and prediction-rate RMSE in HA's temperature units. Retain accepted models when a later fit is rejected, and explain missing inputs, incomplete Average membership and expired models.
+- Restart HA after updating to load the new sensors. Existing tuning, presets, relays and branding are preserved.
+
 ## 0.8.3a1
 
 - Reconstruct each room's rolling occupancy window from Home Assistant Recorder after a restart or configuration reload. Room scores and grouping retain recorded occupied time instead of starting from zero.
