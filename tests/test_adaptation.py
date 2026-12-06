@@ -1,7 +1,7 @@
 """Adaptation uses controlled tracking evidence, not installation age."""
 import copy
 import unittest
-from test_control import module
+from test_control import module, control
 
 adaptation = module("adaptation")
 AdaptivePID = adaptation.AdaptivePID
@@ -136,6 +136,12 @@ class AdaptationTests(unittest.TestCase):
         original = a.gains[0]/a.gains[1]
         result = run_window(a)
         self.assertAlmostEqual(result[0]/result[1], original)
+
+    def test_gain_rollback_cannot_reintroduce_compensation_while_inactive(self):
+        pid = control.PID(.6, .000015, 0)
+        pid.update(19, 20, 30, active=False)
+        pid.tune(.4, .00001, 0)
+        self.assertEqual(pid.integral, 0)
 
 
 if __name__ == "__main__":

@@ -179,7 +179,9 @@ class PID:
 
     def tune(self, kp, ki, kd=0.0):
         """Hold the last output on gain changes; derivative remains on measurement."""
-        if self.previous is not None and self.last_target is not None:
+        if self.terms.get("active") is False:
+            self.integral = 0.0
+        elif self.previous is not None and self.last_target is not None:
             self.integral += (self.kp - kp) * (self.last_target - self.previous)
         self.kp, self.ki, self.kd = kp, ki, kd
         self.integral = clamp(self.integral, -0.5, 1)

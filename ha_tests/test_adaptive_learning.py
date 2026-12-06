@@ -59,3 +59,14 @@ async def test_sensor_reports_refinement_bound_in_its_attributes(hass):
     assert evidence["stage"] == "fine_tuning"
     assert evidence["maximum_adjustment_percent"] == 5
     assert evidence["response_scale"] == 1.5
+
+
+async def test_explicit_off_discards_trial_without_reintroducing_integral_bias(hass):
+    entry, r = await setup(hass)
+    a = seed(r)
+    a._trial = {"gains": a.base_gains, "scale": 1.0, "score": .3}
+    await r.change(mode="off")
+    await hass.async_block_till_done()
+    assert r.pids["a"].integral == 0
+    assert not a._trial
+    assert r.saved()["pid_memory"] is None
