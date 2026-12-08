@@ -186,6 +186,21 @@ class ControlTests(unittest.TestCase):
         self.assertTrue(plan["active"])
         self.assertFalse(control.deadline_plan(5400,3600,1800,20,21)["active"])
 
+    def test_room_already_at_target_does_not_advertise_fallback_warmup(self):
+        for temperature in (20,20.6):
+            plan=control.deadline_plan(0,7200,3600,temperature,20)
+            self.assertFalse(plan["heat_needed"])
+            self.assertEqual(plan["lead_seconds"],0)
+            self.assertEqual(plan["required_duty"],0)
+            self.assertFalse(plan["active"])
+
+    def test_fallback_deadline_delivers_the_warming_rate_used_for_its_estimate(self):
+        plan=control.deadline_plan(0,3600,3600,19.8,20,fallback_rate=.5)
+        self.assertTrue(plan["active"])
+        self.assertTrue(plan["heat_needed"])
+        self.assertAlmostEqual(plan["required_duty"],.8)
+        self.assertEqual(control.deadline_plan(3600,3600,3600,19.8,20)["required_duty"],0)
+
 
 class LearningTests(unittest.TestCase):
     def test_learned_pi_on_slow_delayed_closed_loop(self):

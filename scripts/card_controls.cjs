@@ -88,7 +88,43 @@ test('every card variant includes the alarm icon and target context hooks',()=>{
     assert.ok(markup.includes('data-alarm-icon="0" hidden'));
     assert.ok(markup.includes('data-target-label="0"'));
     assert.ok(markup.includes('data-target-box="0"'));
+    assert.ok(markup.includes('data-alarm-preview="0"'));
   }
+});
+test('upcoming alarm shows its separate future target and estimated start',()=>{
+  const {card,state,plan,start}=alarmFixture();
+  plan.active=false;plan.source='Average';plan.target=20;plan.heat_needed=true;plan.estimated_start=start-1800;
+  state.attributes.temperature_unit='°F';state.attributes.temperature=65;
+  const preview=card._morningPreview(state,(start-7200)*1000);
+  assert.match(preview.title,/Alarm/);assert.match(preview.detail,/Average of all rooms · 68°F · Starts ≈/);
+  assert.equal(state.attributes.temperature,65);
+  assert.equal(card._alarmContext(state,(start-7200)*1000),null);
+});
+test('a warm alarm room displays at-target status without promising heating',()=>{
+  const {card,state,plan,start}=alarmFixture();
+  plan.active=false;plan.target=20;plan.source='bedroom';plan.source_name='Bedroom';plan.heat_needed=false;plan.estimated_start=null;
+  const preview=card._morningPreview(state,(start-3600)*1000);
+  assert.match(preview.detail,/Bedroom.*At target now/);assert.doesNotMatch(preview.detail,/Starts|Start due/);
+});
+test('future alarm remains visible with an explicit pause reason, then disappears when removed',()=>{
+  const {card,state,plan,start}=alarmFixture();
+  plan.target=20;plan.source='Average';plan.active=false;state.attributes.morning_plan=plan;
+  for(const [preset,phrase] of [['manual','manual hold'],['away','Away'],['boost','Boost']]){
+    state.attributes.preset_mode=preset;
+    assert.ok(card._morningPreview(state,(start-3600)*1000).detail.includes(phrase));
+  }
+  state.attributes.preset_mode='sleep';state.state='off';
+  assert.match(card._morningPreview(state,(start-3600)*1000).detail,/Heating is off/);
+  state.state='heat';state.attributes.shadow_mode=true;
+  assert.match(card._morningPreview(state,(start-3600)*1000).detail,/Shadow mode/);
+  state.attributes.morning_plan=null;state.attributes.schedules=[];
+  assert.equal(card._morningPreview(state,(start-3600)*1000),null);
+});
+test('expired, malformed or unavailable previews fail closed',()=>{
+  const {card,state,plan,start}=alarmFixture();plan.target=20;
+  assert.equal(card._morningPreview(state,(start+3600)*1000),null);
+  state.state='unavailable';assert.equal(card._morningPreview(state,(start-3600)*1000),null);
+  state.state='heat';plan.start='unknown';assert.equal(card._morningPreview(state,(start-3600)*1000),null);
 });
 function fixture(){
   const card=new Card(),calls=[],messages=[];

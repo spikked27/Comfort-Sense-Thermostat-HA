@@ -21,6 +21,12 @@ and its history legends. An unavailable sensor retains its place and shows
 Offline. Changing readings does not reset the selected page, focused control,
 or pinned graph reading.
 
+Every size also shows forthcoming alarm warm-up: the alarm time, selected room or
+average, wake-up target, and estimated heating start. **At target now** means the
+selected source currently needs no early heat. Off, Shadow, and temporary
+overrides show an explicit pause instead of promising a furnace start. The row
+clears when the alarm is canceled, invalid, or its comfort period expires.
+
 | Size | What it shows |
 | --- | --- |
 | **Full** | All selected zones, temperature and preset controls, active rooms, occupancy, heat demand, PID status, and interactive temperature/room/occupancy history. Optional cooling and furnace runtime. |

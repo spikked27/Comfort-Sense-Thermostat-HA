@@ -148,7 +148,8 @@ def snapshot(hass):
                 "outdoor":display_temperature(runtime.outdoor,unit) if runtime and runtime.outdoor is not None else None,
                 "outdoor_compensation":runtime.outdoor_compensation() if runtime else {},
                 "proposed":runtime.proposed if runtime else False,"morning":runtime.morning.status if runtime else "Not loaded",
-                "plans":deepcopy(runtime.schedule_plans) if runtime else [],"average_learning":runtime.learning_status.get("_average","Waiting for observations") if runtime else "Not loaded"}})
+                "plans":deepcopy(runtime.schedule_plans) if runtime else [],"morning_plan":deepcopy(runtime.morning_plan) if runtime else None,
+                "average_learning":runtime.learning_status.get("_average","Waiting for observations") if runtime else "Not loaded"}})
     catalog=[]
     for state in hass.states.async_all():
         if state.domain not in ("sensor","binary_sensor","person","device_tracker","zone","schedule","switch"):continue

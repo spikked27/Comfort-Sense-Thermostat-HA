@@ -258,13 +258,24 @@ class Relay:
 def deadline_plan(now, deadline, duration, temperature, target, model=None,
                   outdoor=None, fallback_rate=0.5, maximum=14400):
     """Return preheat status and feasibility. Caller supplies timezone-aware epochs."""
-    lead = (max(0, target - temperature) / fallback_rate) * 3600 + 1800
+    heat_needed = temperature < target
+    lead = ((target - temperature) / fallback_rate) * 3600 + 1800 if heat_needed else 0
     confidence = "fallback"
     if model is not None and outdoor is not None:
         lead = model.time_to_target(temperature, target, outdoor)
         confidence = "learned"
     reachable = math.isfinite(lead) and lead <= maximum
     lead = min(maximum, lead * 1.15)  # conservative allowance; bounded energy budget
+    remaining=deadline-now
+    required_duty=0.0
+    if heat_needed and remaining>0:
+        if model is not None and outdoor is not None:
+            required_duty=model.duty_to_target(temperature,target,outdoor,remaining)
+        else:
+            # The fallback lead assumes this full-output warming rate plus the
+            # existing 30-minute delivery allowance. Ordinary low PID demand
+            # alone cannot deliver the heat on which that estimate depends.
+            required_duty=clamp((target-temperature)/fallback_rate*3600/max(1,remaining-1800))
     active = deadline - lead <= now < deadline + duration
-    return {"active": active, "lead_seconds": lead, "reachable": reachable,
-            "confidence": confidence, "deadline": deadline}
+    return {"active": active, "lead_seconds": lead, "reachable": reachable,"heat_needed":heat_needed,
+            "confidence": confidence, "deadline": deadline,"required_duty":required_duty}

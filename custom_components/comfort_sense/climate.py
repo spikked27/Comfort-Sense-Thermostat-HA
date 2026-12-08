@@ -65,6 +65,7 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
                 "outdoor_temperature":r.outdoor,"outdoor_temperature_unit":"°C",
                 "outdoor_compensation":r.outdoor_compensation(),
                 "schedules": r.schedule_plans,"schedule_status":r.schedule_status,
+                "morning_plan":r.morning_plan,
                 "controller_temperature_unit":"°C",
                 "manual_hold_until":dt_util.utc_from_timestamp(r.manual_until).isoformat() if r.manual_active() else None,
                 "manual_hold_resume_preset":r.preset if r.manual_active() else None,

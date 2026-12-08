@@ -50,9 +50,11 @@ saving.
 
 ## Schedules
 
-Start with **Your routine** for the next comfort deadline and connected sources.
-Expand **Edit morning alarms**, select each phone's next-alarm timestamp sensor, and choose
-the target, room source and accepted wake-up window. Associate a person with a
+Start with **Next comfort target** for the ready-by time, selected rooms, and
+estimated heating start. **Morning warm-up** puts **Rooms to prepare**,
+**Wake-up temperature**, and alarm sensors together without an expansion step.
+Choose Average of all rooms, Follow occupancy, or a particular room. Alarm filtering
+and person associations remain under **Alarm filtering & people**. Associate a person with a
 phone to skip it while that person is away. The clock-app allow list is still a
 setting of the phone's HA Companion app. Alarm readings display readable dates
 and times in HA's configured time zone.
@@ -79,8 +81,8 @@ relay must be available. Changing the relay or Shadow mode starts the thermostat
 Off; use the normal thermostat controls to select Heat afterward.
 
 Preferences starts with four temperature preset tiles. Boost duration and Sleep
-room are under **Preset behavior**. **PID tuning & learning** and **Advanced sensor
-& warm-up settings** stay collapsed by default. Average retains its own PID controller.
+room are under **Preset behavior**. **PID tuning & learning** and **Sensor timing**
+stay collapsed by default. Warm-up limits are on Schedules. Average retains its own PID controller.
 The default Sleep-room choice uses the thermostat's temperature source (Auto,
 Average or the selected room). Select a specific Sleep room to pin it overnight.
 

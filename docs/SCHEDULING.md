@@ -60,11 +60,42 @@ until the weekly block or alarm hold ends. **Ready by** and **Estimated heating
 start** sensors show the selected plan (or nearest future plan), its target,
 confidence and reachability. Control status reports preheating versus scheduled
 comfort. The ordinary **Active room** sensor continues to name the rooms controlled.
-During learned-model preheating, the planner can raise ordinary PID demand to the
-estimated duty needed for arrival. The measured coast cutoff, room guards, Off,
+During preheating, the planner can raise ordinary PID demand to the estimated
+duty needed for arrival. This also applies before a model is accepted: the
+fallback heating rate is a full-output estimate, so a small maintenance duty
+cannot silently replace the heat delivery that estimate assumes.
+The measured coast cutoff, room guards, Off,
 Shadow and relay minimum times still apply. Ordinary PID regulation resumes at
 the deadline. This avoids predicting full-output warm-up while delivering only
 a small maintenance duty.
+
+If the selected room is already at its wake-up target, no early heat is needed.
+The fallback planner no longer advertises a heating start in that case. **Ready
+by** keeps the alarm time; **Estimated heating start** is empty until heat is
+needed, or retains the start of an already-running warm-up.
+
+## Morning warm-up controls
+
+Open **Comfort Sense → Schedules → Morning warm-up**. The main controls are
+visible together: enable phone alarms, choose **Rooms to prepare**, set the
+**Wake-up temperature**, and select the alarm sensors.
+
+- **Average of all rooms:** each configured room in this thermostat's zone has
+  equal weight. Individual rooms can be warmer or cooler than the average.
+- **Follow occupancy:** Auto chooses rooms from occupancy when warm-up starts.
+- **A named room:** only that room determines the wake-up target. A warm bedroom
+  does not request heating just because another room is cooler.
+
+The **Next comfort target** preview shows the saved target, room selection,
+ready-by time, and estimated heating start. When settings are edited, it requests
+a save before showing a new heating estimate. **Warm-up limits & learning** is
+on the same page, separate from equipment and sensor settings.
+
+Full, Medium, and Compact cards show upcoming valid alarms, including the target
+and source. They distinguish planned heating, active preheat, current readiness,
+and pauses such as Off, Shadow, a manual hold, Away, or Boost. Tapping the alarm
+row opens More Info. Canceled or invalid alarms disappear; a bedtime event outside
+the allowed wake-up window does not create a warm-up plan.
 
 Successful uninterrupted real-heating arrivals with a validated model also record
 arrival error and slowly adjust future model lead times for that temperature source.

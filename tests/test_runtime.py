@@ -590,6 +590,52 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.r.target_temperature,21)
         self.assertEqual(self.r.comfort_temperature,21)
 
+    async def test_wake_average_preheats_before_deadline_and_keeps_pid_and_limits(self):
+        deadline=self.now.timestamp()+3600
+        self.r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="Average",
+                             morning_target=20,sleep_temperature=18.333333333,morning_duration=60)
+        self.set("sensor.a","19","°C");self.set("sensor.b","20.6","°C")
+        self.set("sensor.alarm",datetime.fromtimestamp(deadline,timezone.utc).isoformat())
+        await self.r.change(mode="heat",preset="sleep")
+        self.assertEqual(self.r.reason,"Schedule preheat")
+        self.assertAlmostEqual(self.r.target_temperature,20)
+        self.assertAlmostEqual(self.r.duty,.8)
+        self.assertTrue(self.r.morning_plan["selected"])
+        self.assertEqual(self.r.morning_plan["status"],"shadow")
+        self.assertFalse(self.hass.services.calls)
+        self.assertEqual(self.r.relay.min_on,self.r.config["min_on_seconds"])
+        self.assertEqual(self.r.relay.min_off,self.r.config["min_off_seconds"])
+
+    async def test_warm_wake_room_shows_readiness_without_false_start_time(self):
+        deadline=self.now.timestamp()+1800
+        self.r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="b",morning_target=20)
+        self.set("sensor.a","19","°C");self.set("sensor.b","20.6","°C")
+        self.set("sensor.alarm",datetime.fromtimestamp(deadline,timezone.utc).isoformat())
+        await self.r.change(mode="heat",preset="sleep")
+        plan=self.r.schedule_plans[0]
+        self.assertFalse(plan["heat_needed"])
+        self.assertIsNone(plan["estimated_start"])
+        self.assertEqual(plan["status"],"at_target")
+        self.assertFalse(plan["active"])
+        self.assertFalse(self.r.preheat_latches)
+        self.assertEqual(self.r.morning_plan["source_name"],"B")
+
+    async def test_alarm_preview_survives_overrides_but_cannot_command_heat(self):
+        deadline=self.now.timestamp()+7200
+        self.r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="a",morning_target=22)
+        self.set("sensor.alarm",datetime.fromtimestamp(deadline,timezone.utc).isoformat())
+        await self.r.tick()
+        self.assertEqual(self.r.morning_plan["status"],"off")
+        self.assertFalse(self.r.proposed)
+        await self.r.change(mode="heat",preset="away")
+        self.assertEqual(self.r.morning_plan["status"],"away")
+        self.assertFalse(self.r.schedule_plans)
+        await self.r.start_manual_hold(20)
+        self.assertEqual(self.r.morning_plan["status"],"manual_hold")
+        self.set("sensor.alarm","unknown")
+        self.advance(30);await self.r.tick()
+        self.assertIsNone(self.r.morning_plan)
+
     async def test_alarm_cancellation_away_boost_off_and_warm_guard(self):
         deadline=self.now.timestamp()+1800
         self.r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="a",morning_target=22)
