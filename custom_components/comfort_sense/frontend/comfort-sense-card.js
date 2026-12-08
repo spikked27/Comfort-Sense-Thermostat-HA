@@ -22,6 +22,7 @@
     , '.summary .temperatures{grid-template-columns:minmax(0,1fr) 164px}.summary .target{gap:2px}.summary .target button{width:30px;height:40px}.summary .target .target-value{font-size:28px!important;min-width:76px}.summary .target-box{padding:9px 4px}@media(max-width:330px){.summary .zone{padding:12px}.summary .reading{font-size:42px}.summary .temperatures{grid-template-columns:minmax(0,1fr) 158px}}'
     , '.zone button.tuning{margin-top:12px;min-height:28px;color:#9aadaf;font-size:11px}.summary .tuning{display:none}'
     , '.zone{container-type:inline-size}@media(max-width:650px){.tablet .top{flex-wrap:wrap;row-gap:10px}.tablet .identity{flex:1 1 100%}}@container(max-width:365px){:host .zone .temperatures{grid-template-columns:minmax(0,1fr) 164px;gap:8px}:host .zone .reading{font-size:48px}:host .zone .target{gap:2px}:host .zone .target button{width:30px}:host .zone .target .target-value{font-size:28px!important;min-width:76px}:host .zone .target-box{padding:9px 4px}}@container(max-width:280px){:host .zone .temperatures{grid-template-columns:minmax(0,1fr) 150px}:host .zone .reading{font-size:43px}:host .zone .target button{width:28px}:host .zone .target .target-value{font-size:27px!important;min-width:72px}}'
+    , '.zone button.alarm-preview{display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;margin-top:12px;border:1px solid #29413e;border-radius:12px;background:#101d1b;color:#b8dbd5;text-align:left;min-height:49px}.alarm-preview ha-icon{--mdc-icon-size:18px;flex:none}.alarm-preview span{min-width:0}.alarm-preview strong,.alarm-preview small{display:block}.alarm-preview strong{font-size:12px;font-weight:500}.alarm-preview small{font-size:10px;line-height:1.5;color:#96b5b0;overflow-wrap:anywhere}.zone .alarm-preview.active{border-color:#478c7d}.zone .alarm-preview.paused{background:#1c1813;border-color:#50402d;color:#e0c39a}.alarm-preview.paused small{color:#baa587}.summary .zone button.alarm-preview{padding:8px 10px;margin-top:10px}.summary .alarm-preview small{font-size:10px}'
   ].join('\n');
 
   const layouts = {full:'tablet',medium:'wall',compact:'summary'};
@@ -150,6 +151,36 @@
       return {label:preheat?'Alarm preheat':'Alarm comfort',
         detail:(preheat?'Ready by ':'Until ')+this._time((preheat?start:end)*1000)};
     }
+    _morningPreview(state,now=Date.now()) {
+      if(!state||['unknown','unavailable'].includes(state.state))return null;
+      const a=state.attributes||{};
+      const plan=a.morning_plan||a.schedules?.find(p=>p.binding_id==='morning_alarm');
+      if(!plan||plan.binding_id!=='morning_alarm')return null;
+      const start=number(plan.start),end=number(plan.end);
+      if(start===null||end===null||end<=start||now>=end*1000||start*1000-now>86400000)return null;
+      const unit=a.temperature_unit||this._hass?.config?.unit_system?.temperature||'°C';
+      const target=this._convertTemperature(number(plan.target),a.controller_temperature_unit||'°C',unit);
+      if(target===null)return null;
+      const source={Average:'Average of all rooms',Auto:'Occupied rooms'}[plan.source]||a.room_protection?.[plan.source]?.name||plan.source_name||'Selected room';
+      const goal=source+' · '+String(Number(target.toFixed(1)))+unit;
+      const when=new Intl.DateTimeFormat(this._hass?.locale?.language||'en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:this._hass?.config?.time_zone}).format(new Date(start*1000));
+      const pauses={off:'Heating is off',shadow:'Shadow mode · no heater control',manual_hold:'Paused by manual hold',away:'Paused while Away',boost:'Paused by Boost',overridden:'Another schedule has priority',unavailable:'Waiting for temperature'};
+      let status=plan.status;
+      if(state.state==='off')status='off';
+      else if(a.shadow_mode)status='shadow';
+      else if(a.preset_mode==='manual'||a.manual_hold_until&&(typeof a.manual_hold_until==='number'?a.manual_hold_until*1000:Date.parse(a.manual_hold_until))>now)status='manual_hold';
+      else if(['away','boost'].includes(a.preset_mode))status=a.preset_mode;
+      const active=this._alarmContext(state,now);
+      if(pauses[status])return {title:'Alarm · '+when,detail:goal+' · '+pauses[status],status};
+      if(active)return {title:active.label,detail:goal+' · '+active.detail,status:'active'};
+      if(plan.active===true)return {title:'Alarm · '+when,detail:goal+' · Another schedule has priority',status:'overridden'};
+      let detail=plan.heat_needed===false?'At target now':plan.preheat_enabled===false?'Starts at alarm':null;
+      const estimated=number(plan.estimated_start);
+      if(!detail&&estimated!==null)detail=(estimated*1000>now?'Starts ≈ ':'Start due ≈ ')+this._time(estimated*1000);
+      if(!detail)detail='Start estimate pending';
+      if(plan.reachable===false&&status!=='unavailable')detail+=' · Target may be late';
+      return {title:'Alarm · '+when,detail:goal+' · '+detail,status:status||'scheduled'};
+    }
     _query(selector) { return this.shadowRoot.querySelector(selector); }
     _all(selector) { return [...this.shadowRoot.querySelectorAll(selector)]; }
     _text(selector,value) { const node=this._query(selector); if(node && node.textContent!==String(value))node.textContent=String(value); }
@@ -221,6 +252,7 @@
       return '<section class="zone" data-zone="'+key+'"><header class="zone-head"><button class="zone-title info" data-entity="'+esc(z.entity)+'">'+icon(z.icon || 'home-thermometer-outline')+'<span data-zone-title="'+key+'">'+esc(z.name)+'</span></button><button class="status info" data-entity="'+esc(z.relay||z.entity)+'" data-status="'+key+'">Idle</button><button class="power" data-action="power" data-index="'+key+'" aria-label="Heating power">'+icon('power')+'</button></header>'+
         '<div class="temperatures"><div><div class="eyebrow">Room</div><button class="reading info" data-entity="'+esc(z.entity)+'" aria-label="'+esc(z.name)+' thermostat" data-reading="'+key+'">—</button><button class="following info" data-entity="'+esc(z.active_room||z.entity)+'">'+icon('crosshairs-gps')+'<span data-following="'+key+'">—</span></button></div><div class="target-box" data-target-box="'+key+'"><div class="target-label"><ha-icon icon="mdi:alarm" data-alarm-icon="'+key+'" hidden></ha-icon><span data-target-label="'+key+'">Set to</span></div><div class="target"><button data-action="minus" data-index="'+key+'" aria-label="'+esc(z.name)+' lower temperature">−</button><button class="target-value" data-action="more" data-index="'+key+'" aria-label="'+esc(z.name)+' thermostat" data-target="'+key+'">—</button><button data-action="plus" data-index="'+key+'" aria-label="'+esc(z.name)+' raise temperature">+</button></div><div class="hold" data-hold="'+key+'">Comfort</div></div></div>'+
         '<div class="presets">'+['comfort','away','sleep','boost'].map((p,j)=>'<button data-action="preset" data-index="'+key+'" data-preset="'+p+'" aria-label="'+esc(z.name)+' '+names[p]+' preset">'+icon(['sofa-outline','home-export-outline','weather-night','fire'][j])+names[p]+'</button>').join('')+'</div>'+
+        '<button class="alarm-preview info" data-alarm-preview="'+key+'" data-entity="'+esc(z.ready_by||z.entity)+'" hidden>'+icon('alarm')+'<span><strong data-alarm-preview-title="'+key+'"></strong><small data-alarm-preview-detail="'+key+'"></small></span></button>'+
         '<div class="source-demand"><label class="source">'+icon('home-search-outline')+'<select data-source="'+key+'" aria-label="'+esc(z.name)+' room source"></select></label><div><button class="demand-label info" data-entity="'+esc(z.demand||z.entity)+'" title="Requested heater on-time; tap for details"><span>Heat demand</span><b data-demand="'+key+'">—</b></button><div class="track"><i data-duty="'+key+'" style="width:0"></i></div></div></div>'+
         '<div class="rooms">'+this._rooms(z).map((r,j)=>this._roomMarkup(r,i,j)).join('')+'</div>'+
         '<button class="tuning info" data-tuning="'+key+'" hidden></button>'+
@@ -314,6 +346,10 @@
         }
         const tuning=this._query('[data-tuning="'+i+'"]'),learned=this._state(z.tuning);
         if(tuning){tuning.hidden=!learned;tuning.dataset.entity=z.tuning||z.entity;tuning.textContent='PID tuning · '+(learned?.state||'Unavailable');}
+        const preview=this._morningPreview(state),previewNode=this._query('[data-alarm-preview="'+i+'"]');
+        if(previewNode){previewNode.hidden=!preview;previewNode.dataset.entity=z.ready_by||z.entity;previewNode.classList.toggle('active',preview?.status==='active');previewNode.classList.toggle('paused',['off','shadow','manual_hold','away','boost','overridden','unavailable'].includes(preview?.status));}
+        this._text('[data-alarm-preview-title="'+i+'"]',preview?.title||'');
+        this._text('[data-alarm-preview-detail="'+i+'"]',preview?.detail||'');
         this._text('[data-reaction="'+i+'"]','Last '+this._reactionMinutes(i)+' min · %');
         const measured=valid?number(a.current_temperature):null,target=valid?number(a.temperature):null,u=this._unit(z);
         const reading=this._query('[data-reading="'+i+'"]');

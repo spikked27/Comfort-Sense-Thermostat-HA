@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.6a1
+
+- Show forthcoming alarm warm-up on Full, Medium, and Compact cards, including the selected room or Average, wake-up target, estimated start, readiness, and pause reasons. Alarm rows open native More Info and clear when plans are canceled or expire.
+- Make morning room selection, target, and alarm sensors visible together in Scheduling. Move shared warm-up limits beside schedules, keep advanced filtering separate, and distinguish saved timing from unsaved edits.
+- Stop advertising fallback heating starts when the selected room is already at target. Publish a read-only morning plan for diagnostics and card previews, including when Off or a temporary override suppresses heat.
+- Deliver the heat assumed by fallback arrival estimates: during active preheat, request the deadline-based minimum duty while ordinary PID, coast protection, room limits, Shadow mode, and relay dwell limits continue to apply.
+- Add regression coverage for warm-room readiness, Average wake-up preheating before the alarm, pause/cancellation behavior, all card sizes, and configuration usability.
+
 ## 0.8.5a1
 
 - Package the Comfort Sense dashboard card with Full, Medium, and Compact layouts and a native HA visual editor. Existing tablet, wall, and summary configurations remain compatible.

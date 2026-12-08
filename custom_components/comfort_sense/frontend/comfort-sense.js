@@ -519,24 +519,21 @@ class ComfortSensePanel extends HTMLElement {
     ];
     return `<section class="card external-card"><div class="cardhead"><h2>External preset schedules</h2>${this.pill(`${schedules.length} connected`, overlaps.length ? "warning" : "")}</div>${overlaps.length ? `<div class="notice warning"><strong>${overlaps.map((d) => names[d] || d).join(", ")} has overlapping schedules</strong><span>Both schedules can send preset changes on the same day.</span></div>` : ""}<p class="compact-copy">These schedules also change the target. Boost uses the ${this.draft.boost_minutes}-minute thermostat timer.</p><details data-disclosure="external-schedules"><summary>View external schedules</summary>${schedules.map((s) => `<div class="plan"><strong>${escapeHTML(s.name)}</strong><span class="muted">${escapeHTML(s.days.map((d) => names[d] || d).join(", "))}</span><span class="state-note">${escapeHTML(s.timeslots.join(" / "))}</span></div>`).join("")}</details></section>`;
   }
-  morningSummary() {
-    if (!this.draft.morning_enabled)
-      return "Optional · use phone wake-up times instead of fixed morning times.";
-    if (!this.draft.alarm_sensors.length) return "Choose a phone’s next-alarm sensor to finish setup.";
-    return `${escapeHTML(this.sourceName(this.draft.morning_source))} to ${this.temp(this.draft.morning_target)}${this.data.unit} by the earliest wake alarm · hold ${this.draft.morning_duration} min`;
+  morningSourceNote() {
+    return this.draft.morning_source==='Average'?'Each room counts equally; individual rooms can be warmer or cooler.':this.draft.morning_source==='Auto'?'Occupancy chooses the rooms when warm-up starts.':'This room determines the wake-up target.';
+  }
+  morningCard() {
+    const enabled=this.draft.morning_enabled;
+    return `<section class="card alarm-card"><div class="cardhead"><h2>Morning warm-up</h2>${this.pill(!enabled?'Optional':this.draft.alarm_sensors.length?'Enabled':'Choose alarm',enabled&&this.draft.alarm_sensors.length?'good':'')}</div>${this.toggle("Follow phone wake-up alarms", "morning_enabled", "Start early when heat is needed; aim to reach the target by the alarm.")}${enabled?`<div class="fields space">${this.select("Rooms to prepare", "morning_source", this.sources())}${this.number(`Wake-up temperature (${this.data.unit})`, "morning_target")}</div><p class="hint" data-morning-source-note>${this.morningSourceNote()}</p><div class="space">${this.picker("Next-alarm sensors", "alarm_sensors", "timestamp", true, "Choose the phone alarm sensors that provide wake-up times.", "Required")}</div><details data-disclosure="morning-window"><summary>Alarm filtering & people · ${escapeHTML(this.draft.alarm_window_start)}–${escapeHTML(this.draft.alarm_window_end)}</summary><div class="fields">${this.field("Accept alarms after", "alarm_window_start", "time")}${this.field("Accept alarms before", "alarm_window_end", "time")}${this.number("Morning hold (minutes)", "morning_duration", "Maintain the wake-up target after the alarm.", 'min="1" max="240"')}</div><p class="hint">Bedtime events outside this window are ignored.</p>${this.draft.alarm_sensors.map((e)=>`<div class="space">${this.picker(`Person for ${escapeHTML(this.data.entities.find((x)=>x.entity_id===e)?.name||e)}`,`alarm_owners.${e}`,"person",false,"Skip this phone when its person is away.","Optional")}</div>`).join("")}</details>`:`<p class="hint">Optional. Weekly schedules work independently.</p>`}</section>`;
   }
   schedules() {
-    return (
-      this.heading(
-        "Schedules",
-        "Choose when you want comfort. Weekly times and phone alarms can work together.",
-      ) +
-      `<section class="card routine-summary"><div class="cardhead"><h2>Your routine</h2>${this.pill(`${this.draft.schedules.length} weekly · ${this.draft.morning_enabled ? "alarms on" : "alarms off"}`)}</div>${this.planPreview()}<p class="state-note">${escapeHTML(this.entry.live.morning)}</p></section>${this.externalSchedules()}
+    return this.heading("Schedules", "Set a ready-by time. Comfort Sense starts earlier when heat is needed.")+
+      `<section class="card routine-summary"><div class="cardhead"><h2>Next comfort target</h2>${this.pill(`${this.draft.schedules.length} weekly · ${this.draft.morning_enabled?"alarms on":"alarms off"}`)}</div><div data-plan-preview>${this.planPreview()}</div><p class="state-note" data-morning-status>${escapeHTML(this.entry.live.morning)}</p></section>`+
+      this.morningCard()+`
       <div class="section-heading"><div><h2>Weekly comfort</h2><span class="hint">Connect native Home Assistant Schedule helpers.</span></div><button class="button" data-add-schedule>+ Connect schedule</button></div>
       ${this.draft.schedules.length ? `<div class="grid schedule-editors">${this.draft.schedules.map((s, i) => `<details data-disclosure="schedule:${escapeHTML(s.id)}" class="card disclosure schedule-editor" ${s.name && s.entity_id ? "" : "open"}><summary><span>${escapeHTML(s.name || "New weekly schedule")}</span><span class="summary-value">${this.temp(s.target)}${this.data.unit} · ${escapeHTML(this.sourceName(s.source))}</span></summary>${this.field("Schedule name", `schedules.${i}.name`)}<div class="space">${this.picker("Schedule helper", `schedules.${i}.entity_id`, "schedule", false, "Edit its weekly time blocks in Home Assistant.", "Required")}</div>${s.weekly && !s.entity_id ? `<p class="notice">Migrated weekly times are preserved until you select a helper.</p>` : ""}<div class="fields space">${this.select("Rooms", `schedules.${i}.source`, this.sources())}${this.number(`Target (${this.data.unit})`, `schedules.${i}.target`)}</div>${this.toggle("Ready when the block starts", `schedules.${i}.preheat`, "Start warming early enough to aim for the target at the block’s start.")}<details data-disclosure="schedule-options:${escapeHTML(s.id)}"><summary>Priority & block-data settings</summary><div class="fields">${this.number("Priority", `schedules.${i}.priority`, "Higher wins when connected schedules overlap.", 'min="0" max="100"')}${this.select("Additional block-data units", `schedules.${i}.data_temperature_unit`, { "°C": "Celsius", "°F": "Fahrenheit" })}</div></details><button class="button quiet danger space" data-remove-schedule="${i}">Remove schedule</button></details>`).join("")}</div>` : `<div class="empty compact-empty">No weekly helper connected. This is optional if you use phone alarms or another scheduler.</div>`}
       <p><a class="help-link" href="/config/helpers">Open HA’s weekly schedule editor →</a></p>
-      <section class="card alarm-card"><div class="cardhead"><h2>Phone wake-up alarms</h2>${this.pill(this.draft.morning_enabled ? "Enabled" : "Optional", this.draft.morning_enabled ? "good" : "")}</div><p class="routine-copy">${this.morningSummary()}</p><details data-disclosure="morning-alarms" ${this.draft.morning_enabled && !this.draft.alarm_sensors.length ? "open" : ""}><summary>${this.draft.morning_enabled ? "Edit morning alarms" : "Set up morning alarms"}</summary>${this.toggle("Follow phone wake-up alarms", "morning_enabled", "Use the earliest valid alarm from the selected phones.")}${this.draft.morning_enabled ? `<div class="space">${this.picker("Next-alarm sensors", "alarm_sensors", "timestamp", true, "Choose each phone’s next-alarm timestamp sensor.", "Required when enabled")}</div><div class="fields space">${this.number(`Ready-by temperature (${this.data.unit})`, "morning_target")}${this.select("Warm these rooms", "morning_source", this.sources())}</div><details data-disclosure="morning-window"><summary>Wake-up window & people · ${escapeHTML(this.draft.alarm_window_start)}–${escapeHTML(this.draft.alarm_window_end)}</summary><div class="fields">${this.field("Accept alarms after", "alarm_window_start", "time")}${this.field("Accept alarms before", "alarm_window_end", "time")}${this.number("Morning hold (minutes)", "morning_duration", "Maintain comfort after the alarm.", 'min="1" max="240"')}</div><p class="hint">Alarms outside this window are ignored, including bedtime events.</p>${this.draft.alarm_sensors.map((e) => `<div class="space">${this.picker(`Person for ${escapeHTML(this.data.entities.find((x) => x.entity_id === e)?.name || e)}`, `alarm_owners.${e}`, "person", false, "Skip this phone when its person is away.", "Optional")}</div>`).join("")}</details>` : ""}</details></section>`
-    );
+      `+this.externalSchedules()+`<details data-disclosure="warmup-limits" class="card disclosure"><summary><span>Warm-up limits & learning</span><span class="summary-value">Up to ${this.draft.max_preheat_minutes} min early</span></summary><div class="fields">${this.number("Maximum preheat (minutes)","max_preheat_minutes","Shared by alarm and weekly warm-up.",'min="15" max="480"')}${this.number(`Fallback heating rate (${this.data.unit}/hour)`,"fallback_heat_rate","Estimated full-output warming rate before a thermal model is accepted.")}</div><p class="hint">Accepted room models include outdoor temperature and delivery delay.</p></details>`;
   }
   equipment() {
     const heater = this.inputHealth(this.draft.heater, "switch"),
@@ -558,24 +555,32 @@ class ComfortSensePanel extends HTMLElement {
       this.heading("Preferences", "Preset temperatures are ready to use. Fine-tuning is optional.") +
       `<section class="card"><div class="cardhead"><h2>Temperature presets</h2>${this.pill("Used by the thermostat and schedules")}</div><div class="preset-grid">${["comfort", "sleep", "away", "boost"].map((p) => `<div class="preset-tile">${this.number(`${p[0].toUpperCase() + p.slice(1)} (${this.data.unit})`, `${p}_temperature`)}</div>`).join("")}</div><details data-disclosure="preset-behavior"><summary>Preset behavior · Boost ${this.draft.boost_minutes} min</summary><div class="fields">${this.number("Boost duration (minutes)", "boost_minutes", "External preset schedules use this timer too.", 'min="1" max="240"')}${this.number("Manual hold duration (minutes)", "manual_hold_minutes", "Changing the thermostat temperature starts this temporary hold; saved presets stay unchanged.", 'min="1" max="1440"')}${this.select("Sleep room", "sleep_room", { "": "Use thermostat source", ...Object.fromEntries(this.draft.rooms.map((r) => [r.id, r.name])) })}${this.number("Away delay (minutes)", "away_delay_minutes", "Wait before using the Away temperature.", 'min="0" max="180"')}</div></details></section>
       <details data-disclosure="pid-learning" class="card disclosure" ${this.draft.average_tuning_mode === "manual" ? "open" : ""}><summary><span>PID tuning & learning</span><span class="summary-value">${manual ? `${manual} manual controllers` : "All controllers automatic"}</span></summary><div class="notice"><strong>Automatic is the default</strong><span>Room and Average controllers learn independently from normal heating.</span></div>${this.select("Average PID tuning", "average_tuning_mode", { auto: "Automatic · recommended", manual: "Manual PID values" })}${this.draft.average_tuning_mode === "manual" ? this.gains("average_") : `<p class="state-note">${escapeHTML(this.entry.live.average_learning)}</p>`}<button class="button quiet" data-tab="rooms">Individual room tuning →</button></details>
-      <details data-disclosure="advanced-settings" class="card disclosure"><summary><span>Advanced sensor & warm-up settings</span><span class="summary-value">Usually no changes needed</span></summary><div class="fields">${this.number("Temperature timeout (minutes)", "sensor_timeout_minutes", "Exclude sensors that have stopped reporting.", 'min="5" max="1440"')}${this.number("Maximum preheat (minutes)", "max_preheat_minutes", "Limit how early warm-up may begin.", 'min="15" max="480"')}${this.number(`Fallback heating rate (${this.data.unit}/hour)`, "fallback_heat_rate", "Estimate used before a thermal model is accepted.")}</div></details>`
+      <details data-disclosure="advanced-settings" class="card disclosure"><summary><span>Sensor timing</span><span class="summary-value">${this.draft.sensor_timeout_minutes} min timeout</span></summary>${this.number("Temperature timeout (minutes)", "sensor_timeout_minutes", "Exclude sensors that have stopped reporting.", 'min="5" max="1440"')}</details>`
     );
   }
   planPreview() {
-    const plans = this.entry.live.plans || [];
-    if (!plans.length) return `<span class="muted">No upcoming comfort deadline.</span>`;
-    return plans
-      .slice(0, 5)
-      .map(
-        (p) =>
-          `<div class="plan row between"><div><strong>${escapeHTML(p.name)}</strong><span class="muted">${escapeHTML(this.sourceName(p.source))} · ${this.temp(this.data.unit === "°F" ? p.target * 1.8 + 32 : p.target)}${this.data.unit}</span></div><div class="right"><strong>${new Date(p.start * 1000).toLocaleTimeString(this._hass.locale?.language, { hour: "numeric", minute: "2-digit" })}</strong><span class="muted">${p.confidence === "learned" ? "Learned warm-up" : "Estimated warm-up"}</span></div></div>`,
-      )
-      .join("");
+    const morningDirty=["morning_enabled","morning_source","morning_target","morning_duration","alarm_sensors","alarm_owners","alarm_window_start","alarm_window_end","max_preheat_minutes","fallback_heat_rate"]
+      .some(key=>JSON.stringify(this.draft[key])!==JSON.stringify(this.entry.config[key]));
+    const plans=[...(this.entry.live.plans||[])];
+    const morning=this.entry.live.morning_plan;
+    if(morning&&!plans.some(p=>p.binding_id==='morning_alarm'))plans.push(morning);
+    const draftPreview=morningDirty?`<div class="plan"><strong>Morning warm-up · ${this.draft.morning_enabled?'After saving':'Disabled after saving'}</strong>${this.draft.morning_enabled?`<span class="muted">${escapeHTML(this.sourceName(this.draft.morning_source))} · ${this.temp(this.draft.morning_target)}${this.data.unit}</span><span class="state-note">Save to calculate the heating start.</span>`:''}</div>`:'';
+    if(morningDirty)for(let i=plans.length-1;i>=0;i--)if(plans[i].binding_id==='morning_alarm')plans.splice(i,1);
+    if(!plans.length)return draftPreview||`<span class="muted">${this.draft.morning_enabled?'Waiting for a valid wake-up alarm.':'No upcoming comfort deadline.'}</span>`;
+    const time=value=>new Date(value*1000).toLocaleTimeString(this._hass.locale?.language,{hour:'numeric',minute:'2-digit',timeZone:this._hass.config?.time_zone});
+    const paused={off:'Heating is off',shadow:'Shadow mode · no heater control',manual_hold:'Paused by manual hold',away:'Paused while Away',boost:'Paused by Boost',overridden:'Another schedule has priority',unavailable:'Waiting for temperature'};
+    return draftPreview+plans.sort((a,b)=>a.start-b.start).slice(0,5).map(p=>{
+      const state=p.binding_id==='morning_alarm'&&morning?morning:p;
+      const ready=state.heat_needed===false;
+      const start=state.estimated_start;
+      const detail=paused[state.status]||(ready?'At target now':Number.isFinite(start)?`Heating starts ≈ ${time(start)}`:'Start estimate pending');
+      return `<div class="plan row between"><div><strong>${escapeHTML(p.name)}</strong><span class="muted">${escapeHTML(this.sourceName(p.source))} · ${this.temp(this.data.unit==='°F'?p.target*1.8+32:p.target)}${this.data.unit}</span><p class="state-note">${escapeHTML(detail)}</p></div><div class="right"><span class="label">Ready by</span><strong>${time(p.start)}</strong><span class="muted">${ready?'No heat needed now':p.confidence==='learned'?'Learned estimate':'Learning estimate'}</span></div></div>`;
+    }).join('');
   }
   sourceName(id) {
     return (
       this.draft.rooms?.find((r) => r.id === id)?.name ||
-      { Auto: "Occupied rooms", Average: "Whole-home average" }[id] ||
+      { Auto: "Occupied rooms", Average: "Average of all rooms" }[id] ||
       id
     );
   }
@@ -606,7 +611,7 @@ class ComfortSensePanel extends HTMLElement {
     return {
       ...(blank ? { "": "Whole-home average" } : {}),
       Auto: "Follow occupancy",
-      Average: "Whole-home average",
+      Average: "Average of all rooms",
       ...Object.fromEntries(this.draft.rooms.map((r) => [r.id, r.name || "Unnamed room"])),
     };
   }
@@ -640,6 +645,12 @@ class ComfortSensePanel extends HTMLElement {
   updateTop() {
     const s = this.shadowRoot.querySelector("#save-state");
     if (s) s.textContent = this.dirty ? "Unsaved changes" : "All changes saved";
+    const preview=this.shadowRoot.querySelector('[data-plan-preview]');
+    if(preview)preview.innerHTML=this.planPreview();
+    const morningStatus=this.shadowRoot.querySelector('[data-morning-status]');
+    if(morningStatus)morningStatus.textContent=this.entry.live.morning||'';
+    const sourceNote=this.shadowRoot.querySelector('[data-morning-source-note]');
+    if(sourceNote)sourceNote.textContent=this.morningSourceNote();
     this.shadowRoot
       .querySelectorAll("[data-review],[data-discard]")
       .forEach((b) => (b.disabled = !this.dirty));

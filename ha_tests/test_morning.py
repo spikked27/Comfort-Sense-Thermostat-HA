@@ -91,6 +91,36 @@ async def test_bad_alarm_input_shows_error_and_owner_away_excludes_phone(hass,fr
     assert not runtime.schedule_plans
 
 
+async def test_room_at_target_keeps_deadline_but_has_no_false_heating_start(hass,freezer):
+    entry,runtime=await setup(hass,freezer)
+    runtime.config.update(morning_enabled=True,alarm_sensors=['sensor.alarm'],morning_source='bed',morning_target=20)
+    hass.states.async_set('sensor.bed','69.1',{'unit_of_measurement':'°F'})
+    await runtime.change(mode='heat',preset='sleep')
+    await hass.async_block_till_done()
+    assert runtime.schedule_plans[0]['status']=='at_target'
+    assert runtime.schedule_plans[0]['estimated_start'] is None
+    assert hass.states.get('sensor.test_heat_ready_by').state=='2026-10-27T10:00:00+00:00'
+    assert hass.states.get('sensor.test_heat_estimated_heating_start').state=='unknown'
+    attrs=hass.states.get('climate.test_heat_thermostat').attributes
+    assert attrs['morning_plan']['source_name']=='Bedroom'
+    assert not attrs['morning_plan']['heat_needed']
+
+
+async def test_average_fallback_preheat_starts_before_alarm_and_publishes_its_plan(hass,freezer):
+    entry,runtime=await setup(hass,freezer)
+    runtime.config.update(morning_enabled=True,alarm_sensors=['sensor.alarm'],morning_source='Average',morning_target=20)
+    hass.states.async_set('sensor.bed','67.6',{'unit_of_measurement':'°F'})
+    await runtime.change(mode='heat',preset='sleep')
+    await hass.async_block_till_done()
+    assert runtime.reason=='Schedule preheat'
+    assert runtime.current_temperature<runtime.target_temperature
+    assert runtime.duty==1
+    assert runtime.morning_plan['source']=='Average'
+    assert runtime.morning_plan['selected']
+    assert runtime.morning_plan['estimated_start']<runtime.morning_plan['start']
+    assert runtime.morning_plan['status']=='shadow'
+
+
 async def test_new_room_flow_defaults_automatic_without_manual_page(hass,freezer):
     await setup(hass,freezer)
     hass.states.async_set("switch.other","off")

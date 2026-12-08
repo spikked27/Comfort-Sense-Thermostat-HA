@@ -183,6 +183,7 @@ const assert = require("node:assert/strict");
     window.consolePolls = 0;
     document.querySelector("comfort-sense-panel").hass = {
       states: {},
+      config: {time_zone:"America/New_York"},
       locale: { language: "en-US" },
       callWS: async (command) => {
         if (command.type === "comfort_sense/save") {
@@ -307,7 +308,15 @@ const assert = require("node:assert/strict");
   await page.getByRole("button", { name: "Discard", exact: true }).click();
   await page.getByRole("tab", { name: "Schedules", exact: true }).click();
   assert.equal(await page.getByText("Friday has overlapping schedules", { exact: true }).count(), 1);
-  await page.getByText("Edit morning alarms", { exact: true }).click();
+  assert.equal(await page.getByRole("combobox", {name:"Rooms to prepare",exact:true}).isVisible(),true);
+  await page.getByRole("combobox", {name:"Rooms to prepare",exact:true}).focus();
+  await page.getByRole("combobox", {name:"Rooms to prepare",exact:true}).selectOption("Average");
+  assert.equal(await page.locator("comfort-sense-panel").evaluate(el=>el.draft.morning_source),"Average");
+  assert.equal(await page.getByText("Save to calculate the heating start.",{exact:true}).count(),1);
+  assert.equal(await page.getByRole('combobox',{name:'Rooms to prepare',exact:true}).evaluate(el=>el===el.getRootNode().activeElement),true);
+  await page.getByRole('spinbutton',{name:'Wake-up temperature (°F)',exact:true}).fill('69');
+  assert.equal(await page.getByText('Average of all rooms · 69°F',{exact:true}).count(),1);
+  assert.equal(await page.getByRole('spinbutton',{name:'Wake-up temperature (°F)',exact:true}).inputValue(),'69');
   const alarm = page
     .locator("sense-entity-picker")
     .filter({ has: page.getByRole("combobox", { name: "Next-alarm sensors", exact: true }) });
@@ -430,6 +439,27 @@ const assert = require("node:assert/strict");
     el.render();
   });
   await page.getByText("Manual until 6:00 PM", { exact: true }).waitFor();
+  await page.locator('comfort-sense-panel').evaluate(async el=>{
+    const entry=window.consoleData.entries[0];
+    entry.revision='morning-preview';entry.config.morning_source='Average';
+    entry.config.morning_target=68;entry.config.shadow=false;
+    const wake=new Date();wake.setUTCHours(10,50,0,0);if(wake.getTime()<=Date.now())wake.setUTCDate(wake.getUTCDate()+1);
+    const plan={binding_id:'morning_alarm',name:'Morning comfort',source:'Average',source_name:'Average',target:20,start:wake.getTime()/1000,end:wake.getTime()/1000+3600,estimated_start:wake.getTime()/1000-5400,heat_needed:true,status:'scheduled',active:false,selected:false,confidence:'learned'};
+    entry.live={...entry.live,mode:'heat',preset:'sleep',morning_plan:plan,plans:[plan],morning:'Alarm connected'};
+    const alarm=window.consoleData.entities.find(e=>e.entity_id==='sensor.phone_alarm');alarm.state=wake.toISOString();alarm.name='Phone wake-up alarm';
+    entry.issues=[];el.dirty=false;await el.load();
+  });
+  await page.getByRole('tab',{name:'Schedules',exact:true}).click();
+  assert.equal(await page.getByRole('combobox',{name:'Rooms to prepare',exact:true}).inputValue(),'Average');
+  assert.equal(await page.getByText(/Heating starts ≈/).count(),1);
+  if(output){
+    await page.setViewportSize({width:1440,height:1400});
+    const plan=page.locator('[data-plan-preview]');
+    assert.equal(await plan.locator('p.state-note').evaluate(el=>getComputedStyle(el).display),'block');
+    await page.screenshot({path:path.join(output,'morning-average-desktop.png'),fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+    await page.screenshot({path:path.join(output,'morning-average-mobile.png'),fullPage:true});
+  }
   assert.deepEqual(errors, []);
   console.log(
     "Console browser checks passed: live/poll refresh state, focus and scroll; settings edits, stable room IDs and thermostat isolation; entity filters, Fahrenheit payload, schedule draft, active-control review, mobile layout and logo.",

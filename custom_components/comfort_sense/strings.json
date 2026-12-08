@@ -167,13 +167,13 @@
         }
       },
       "morning": {
-        "title": "Morning comfort from phone alarms",
-        "description": "Aim to reach the target by the earliest selected next alarm, then hold for the chosen duration. Temperatures use {temperature_unit}. Automatic warm-up learns from normal heating. Off, Away, Boost and room protection retain priority. Optional alarm owners can be associated under Scheduling.",
+        "title": "Morning warm-up from phone alarms",
+        "description": "Choose the temperature and room or average to have ready by the earliest valid alarm. Heating can start before it.",
         "data": {
           "morning_enabled": "Enable alarm-based morning comfort",
           "alarm_sensors": "Phone next-alarm sensors",
-          "morning_target": "Morning temperature",
-          "morning_source": "Rooms to warm",
+          "morning_target": "Wake-up temperature",
+          "morning_source": "Rooms to prepare (Average, Auto, or a room)",
           "morning_duration": "Maintain temperature after alarm (minutes)"
         }
       },
@@ -372,13 +372,13 @@
         }
       },
       "morning": {
-        "title": "Morning comfort from phone alarms",
-        "description": "Aim to reach the target by the earliest selected next alarm, then hold for the chosen duration. Temperatures use {temperature_unit}. Automatic warm-up learns from normal heating. Off, Away, Boost and room protection retain priority. Optional alarm owners can be associated under Scheduling.",
+        "title": "Morning warm-up from phone alarms",
+        "description": "Choose the temperature and room or average to have ready by the earliest valid alarm. Heating can start before it.",
         "data": {
           "morning_enabled": "Enable alarm-based morning comfort",
           "alarm_sensors": "Phone next-alarm sensors",
-          "morning_target": "Morning temperature",
-          "morning_source": "Rooms to warm",
+          "morning_target": "Wake-up temperature",
+          "morning_source": "Rooms to prepare (Average, Auto, or a room)",
           "morning_duration": "Maintain temperature after alarm (minutes)"
         }
       },

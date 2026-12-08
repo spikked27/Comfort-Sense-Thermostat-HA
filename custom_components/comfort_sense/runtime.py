@@ -78,6 +78,7 @@ class Runtime:
         self.room_data = {}
         self.schedule_cache, self.schedule_status = {}, {}
         self.schedule_plans = []
+        self.morning_plan = None
         self.last_schedule_refresh = 0.0
         self.morning=MorningAlarms()
         self.arrivals=ArrivalLearning()
@@ -475,7 +476,13 @@ class Runtime:
         local=dt_util.as_local(dt_util.utc_from_timestamp(now))
         alarm=self.morning.window(self.config,self.hass.states,now,local.tzinfo)
         self.schedule_status["morning_alarm"]=self.morning.status
+        self.morning_plan=({"binding_id":"morning_alarm","entity_id":alarm.entity_id,"name":alarm.name,
+            "source":alarm.source,"source_name":next((r["name"] for r in self.rooms if r["id"]==alarm.source),alarm.source),
+            "target":alarm.target,"start":alarm.start,"end":alarm.end,"active":False,
+            "estimated_start":None,"heat_needed":None,"status":"scheduled","selected":False} if alarm else None)
         if away or self.preset=="boost" or self.manual_active(now):
+            if self.morning_plan:
+                self.morning_plan["status"]="manual_hold" if self.manual_active(now) else "boost" if self.preset=="boost" else "away"
             self.schedule_plans=[]
             self.preheat_latches.clear()
             return []
@@ -512,13 +519,11 @@ class Runtime:
                         model=GroupForecast([(self.model(rid,now),self.room_data[rid]["temperature"]) for rid in selection]) if all(self.model(rid,now) for rid in selection) else None
                     prediction=(deadline_plan(now,window.start,window.end-window.start,temperature,
                         window.target,model,self.outdoor,self.config["fallback_heat_rate"],self.config["max_preheat_minutes"]*60)
-                        if temperature is not None else {"lead_seconds":0,"reachable":False,"confidence":"input unavailable"})
-                    if prediction["confidence"]=="learned":
+                        if temperature is not None else {"lead_seconds":0,"reachable":False,"confidence":"input unavailable","heat_needed":None,"required_duty":0})
+                    if prediction["confidence"]=="learned" and prediction["heat_needed"]:
                         prediction["lead_seconds"]=max(0,min(self.config["max_preheat_minutes"]*60,
                             prediction["lead_seconds"]+self.arrivals.corrections.get(window.source,0)))
-                    prediction["estimated_start"]=window.start-prediction["lead_seconds"] if window.preheat else window.start
-                    prediction["required_duty"]=(model.duty_to_target(temperature,window.target,self.outdoor,window.start-now)
-                        if model is not None and self.outdoor is not None and temperature is not None and now<window.start else 0)
+                    prediction["estimated_start"]=(window.start-prediction["lead_seconds"] if window.preheat else window.start) if prediction["heat_needed"] else None
                     in_block=window.start<=now<window.end
                     key=(window.binding_id,window.start)
                     preheating=(not in_block and window.preheat and temperature is not None and
@@ -529,6 +534,9 @@ class Runtime:
                         prediction["estimated_start"]=self.preheat_latches[key]
                     plans.append({**prediction,"active":in_block or preheating,"phase":"active" if in_block else "preheat",
                         "binding_id":window.binding_id,"entity_id":window.entity_id,"name":window.name,
+                        "source_name":next((r["name"] for r in self.rooms if r["id"]==window.source),window.source),
+                        "current_temperature":temperature,"preheat_enabled":window.preheat,
+                        "status":"unavailable" if temperature is None else "comfort" if in_block else "preheating" if preheating else "at_target" if not prediction["heat_needed"] else "scheduled" if window.preheat else "starts_at_alarm",
                         "source":window.source,"target":window.target,"start":window.start,"end":window.end,
                         "priority":window.priority})
             except (ValueError,TypeError,KeyError,OverflowError):
@@ -536,7 +544,14 @@ class Runtime:
         self.schedule_plans=plans
         present={(p["binding_id"],p["start"]) for p in plans}
         self.preheat_latches={k:v for k,v in self.preheat_latches.items() if k in present}
-        return choose(plans)
+        selected=choose(plans)
+        alarm_plan=next((p for p in plans if p["binding_id"]=="morning_alarm"),None)
+        if alarm_plan:
+            self.morning_plan={**alarm_plan,"selected":any(p["binding_id"]=="morning_alarm" for p in selected)}
+            if self.mode!="heat":self.morning_plan["status"]="off"
+            elif self.config["shadow"]:self.morning_plan["status"]="shadow"
+            elif alarm_plan["active"] and not self.morning_plan["selected"]:self.morning_plan["status"]="overridden"
+        return selected
 
     def model(self, rid, now):
         model = self.models.get(rid)

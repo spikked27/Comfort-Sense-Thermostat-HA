@@ -128,12 +128,14 @@ class ComfortDeadline(ComfortSenseEntity, SensorEntity):
     @property
     def native_value(self):
         plan=self.plan()
-        return datetime.fromtimestamp(plan["estimated_start" if self.start else "start"],timezone.utc) if plan else None
+        stamp=plan.get("estimated_start" if self.start else "start") if plan else None
+        return datetime.fromtimestamp(stamp,timezone.utc) if stamp is not None else None
 
     @property
     def extra_state_attributes(self):
         plan=self.plan()
         return {"plan":plan,"thermostat_mode":self.runtime.mode,
+                "morning_plan":self.runtime.morning_plan,
                 "morning_status":self.runtime.morning.status,"ignored_alarms":self.runtime.morning.ignored,
                 "alarm_window_start":self.runtime.config["alarm_window_start"],"alarm_window_end":self.runtime.config["alarm_window_end"],
                 "last_arrival":self.runtime.arrivals.last_arrival}

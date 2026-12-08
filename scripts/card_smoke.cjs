@@ -48,6 +48,10 @@ const root=path.resolve(__dirname,'..');
           [now-6*3600,now-4*3600,now-2*3600,now-600].map((time,i)=>({lu:time,s:id.startsWith('climate.')?'heat':id.startsWith('switch.')||id.startsWith('binary_sensor.')?i%2?'on':'off':'2.1',a:id.startsWith('climate.')?{...h.states[id].attributes,current_temperature:66.5+i*.3,temperature:68}: {}}))]));
         throw new Error('Unexpected API '+msg.type);
       }};
+      const wake=new Date();wake.setUTCHours(10,50,0,0);if(wake.getTime()<=Date.now())wake.setUTCDate(wake.getUTCDate()+1);
+      window.alarmPlan={binding_id:'morning_alarm',source:'Average',source_name:'Average',target:20,start:wake.getTime()/1000,end:wake.getTime()/1000+3600,estimated_start:wake.getTime()/1000-7200,heat_needed:true,status:'scheduled',active:false,selected:false};
+      h.states['climate.upper'].attributes.morning_plan=alarmPlan;
+      catalog.thermostats[0].ready_by='sensor.upper_ready_by';
       window.card=document.createElement('comfort-sense-card');
       card.addEventListener('hass-more-info',event=>more.push({entity:event.detail.entityId,bubbles:event.bubbles,composed:event.composed}));
       card.setConfig({layout:'full',furnace:'binary_sensor.furnace',runtime:'sensor.runtime',power:'sensor.power'});
@@ -57,12 +61,15 @@ const root=path.resolve(__dirname,'..');
     assert.equal(await page.locator('.zone').count(),2);
     assert.equal(await page.locator('[data-zone-title="0"]').textContent(),'Upstairs');
     assert.equal(await page.locator('[data-following="0"]').textContent(),'Living room');
+    assert.equal(await page.locator('[data-alarm-preview="0"]').isVisible(),true);
+    assert.match(await page.locator('[data-alarm-preview-detail="0"]').textContent(),/Average of all rooms.*68°F.*Starts/);
     const expected=[
       ['[data-zone="0"] .zone-title','climate.upper'],['[data-reading="0"]','climate.upper'],
       ['[data-following="0"]','sensor.upper_active'],['[data-demand="0"]','sensor.upper_demand'],
       ['[data-zone="0"] [data-room-temp="0-0"]','sensor.living_temp'],['[data-zone="0"] .room-score','sensor.living_occ'],
       ['[data-status="0"]','switch.upper_heat'],['[data-global-more="outdoor"]','sensor.outside'],
       ['[data-global-more="furnace"]','binary_sensor.furnace'],['[data-global-more="runtime"]','sensor.runtime']
+      ,['[data-alarm-preview="0"]','sensor.upper_ready_by']
     ];
     for(const [selector,entity] of expected){await page.locator(selector).first().click();assert.equal(await page.evaluate(()=>more.at(-1).entity),entity);}
     assert.deepEqual(await page.evaluate(()=>more.map(x=>[x.bubbles,x.composed]).every(x=>x.every(Boolean))),true);
@@ -131,6 +138,8 @@ const root=path.resolve(__dirname,'..');
       await page.evaluate(async layout=>{card.setConfig({layout,furnace:'binary_sensor.furnace',runtime:'sensor.runtime'});card.hass=h;await card._loadCatalog();card._tab='overview';card._showPage();},layout);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,layout+' overflow at '+width);
       if(layout==='compact')assert.equal(await page.locator('.overview-panel').isVisible(),true);
+      assert.equal(await page.locator('[data-alarm-preview="0"]').isVisible(),true,layout+' must show future alarms');
+      await page.locator('[data-alarm-preview="0"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.upper_ready_by');
       await page.locator('[data-reading="0"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'climate.upper');
       if(layout==='medium'){
         await page.locator('[data-zone-tab="1"]').click();
@@ -162,6 +171,12 @@ const root=path.resolve(__dirname,'..');
     await page.locator('[data-demand="0"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.upper_demand');
     await page.locator('[data-following="0"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.upper_active');
     assert.equal(await page.locator('[data-zone-title="0"]').textContent(),'Upstairs');
+    await page.evaluate(()=>{h.states['climate.upper']={...h.states['climate.upper'],state:'off'};card.hass={...h};});
+    assert.match(await page.locator('[data-alarm-preview-detail="0"]').textContent(),/Heating is off/);
+    await page.evaluate(()=>{h.states['climate.upper']={...h.states['climate.upper'],state:'heat',attributes:{...h.states['climate.upper'].attributes,morning_plan:{...alarmPlan,heat_needed:false,estimated_start:null,status:'at_target'}}};card.hass={...h};});
+    assert.match(await page.locator('[data-alarm-preview-detail="0"]').textContent(),/At target now/);
+    await page.evaluate(()=>{h.states['climate.upper']={...h.states['climate.upper'],attributes:{...h.states['climate.upper'].attributes,morning_plan:null}};card.hass={...h};});
+    assert.equal(await page.locator('[data-alarm-preview="0"]').isVisible(),false);
     assert.deepEqual(errors,[]);
     console.log('PASS: all layouts, More Info, actions, auto discovery, changes, outages, focus, graph selection, editor and narrow screens.');
   }finally{await browser.close();}

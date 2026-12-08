@@ -45,6 +45,7 @@ def dashboard_snapshot(hass, user):
             "relay": visible(config["heater"]), "outdoor": visible(config["outdoor_sensor"]),
             "active_room": mapped.get("active_room"), "demand": mapped.get("duty"),
             "status": mapped.get("status"), "tuning": mapped.get("pid_tuning_status"),
+            "ready_by": mapped.get("ready_by"), "heating_start": mapped.get("heating_start"),
             "rooms": [{"id": room["id"], "name": room["name"], "dynamic": True,
                        "temperature": mapped.get(room["id"] + "_temperature"),
                        "occupancy": mapped.get(room["id"] + "_occupancy")}
