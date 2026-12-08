@@ -85,6 +85,7 @@ class ActiveRoom(ComfortSenseEntity, SensorEntity):
     def extra_state_attributes(self):
         return {"selection":self.runtime.source,"reaction_time":self.runtime.config["reaction_time"],
                 "occupancy_grouping_tolerance":self.runtime.config["occupancy_margin"],
+                "minimum_occupancy_minutes":self.runtime.config["minimum_occupancy_minutes"],
                 "members":[r["name"] for r in self.runtime.rooms if self.runtime.room_data.get(r["id"],{}).get("weight",0)>0]}
 
 
@@ -97,6 +98,16 @@ class RoomOccupancy(ComfortSenseEntity, SensorEntity):
 
     @property
     def native_value(self): return round(self.runtime.room_data.get(self.room["id"],{}).get("occupancy",0)*100,1)
+
+    @property
+    def extra_state_attributes(self):
+        r=self.runtime
+        row=r.room_data.get(self.room["id"],{})
+        return {"history_window_minutes":r.occupancy_window_minutes,
+                "occupied_minutes":round(row.get("occupancy",0)*r.occupancy_window_minutes,2),
+                "minimum_occupied_minutes":r.config["minimum_occupancy_minutes"],
+                "minimum_occupancy_percent":round(r.minimum_occupancy_score*100,3),
+                "eligible_for_auto":row.get("occupancy_eligible",False)}
 
 
 class Status(ComfortSenseEntity, SensorEntity):

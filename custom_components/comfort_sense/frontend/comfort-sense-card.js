@@ -23,6 +23,7 @@
     , '.zone button.tuning{margin-top:12px;min-height:28px;color:#9aadaf;font-size:11px}.summary .tuning{display:none}'
     , '.zone{container-type:inline-size}@media(max-width:650px){.tablet .top{flex-wrap:wrap;row-gap:10px}.tablet .identity{flex:1 1 100%}}@container(max-width:365px){:host .zone .temperatures{grid-template-columns:minmax(0,1fr) 164px;gap:8px}:host .zone .reading{font-size:48px}:host .zone .target{gap:2px}:host .zone .target button{width:30px}:host .zone .target .target-value{font-size:28px!important;min-width:76px}:host .zone .target-box{padding:9px 4px}}@container(max-width:280px){:host .zone .temperatures{grid-template-columns:minmax(0,1fr) 150px}:host .zone .reading{font-size:43px}:host .zone .target button{width:28px}:host .zone .target .target-value{font-size:27px!important;min-width:72px}}'
     , '.zone button.alarm-preview{display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;margin-top:12px;border:1px solid #29413e;border-radius:12px;background:#101d1b;color:#b8dbd5;text-align:left;min-height:49px}.alarm-preview ha-icon{--mdc-icon-size:18px;flex:none}.alarm-preview span{min-width:0}.alarm-preview strong,.alarm-preview small{display:block}.alarm-preview strong{font-size:12px;font-weight:500}.alarm-preview small{font-size:10px;line-height:1.5;color:#96b5b0;overflow-wrap:anywhere}.zone .alarm-preview.active{border-color:#478c7d}.zone .alarm-preview.paused{background:#1c1813;border-color:#50402d;color:#e0c39a}.alarm-preview.paused small{color:#baa587}.summary .zone button.alarm-preview{padding:8px 10px;margin-top:10px}.summary .alarm-preview small{font-size:10px}'
+    , '.zone button.occupancy-setting{display:block;width:100%;min-height:28px;margin-top:10px;padding:0;text-align:right;color:#9aadaf;font-size:10px}.summary .zone button.occupancy-setting{display:none}.room.below-minimum .room-score{opacity:.55}'
   ].join('\n');
 
   const layouts = {full:'tablet',medium:'wall',compact:'summary'};
@@ -254,6 +255,7 @@
         '<div class="presets">'+['comfort','away','sleep','boost'].map((p,j)=>'<button data-action="preset" data-index="'+key+'" data-preset="'+p+'" aria-label="'+esc(z.name)+' '+names[p]+' preset">'+icon(['sofa-outline','home-export-outline','weather-night','fire'][j])+names[p]+'</button>').join('')+'</div>'+
         '<button class="alarm-preview info" data-alarm-preview="'+key+'" data-entity="'+esc(z.ready_by||z.entity)+'" hidden>'+icon('alarm')+'<span><strong data-alarm-preview-title="'+key+'"></strong><small data-alarm-preview-detail="'+key+'"></small></span></button>'+
         '<div class="source-demand"><label class="source">'+icon('home-search-outline')+'<select data-source="'+key+'" aria-label="'+esc(z.name)+' room source"></select></label><div><button class="demand-label info" data-entity="'+esc(z.demand||z.entity)+'" title="Requested heater on-time; tap for details"><span>Heat demand</span><b data-demand="'+key+'">—</b></button><div class="track"><i data-duty="'+key+'" style="width:0"></i></div></div></div>'+
+        '<button class="occupancy-setting info" data-occupancy-setting="'+key+'" data-entity="'+esc(z.minimum_occupancy||z.entity)+'" hidden></button>'+
         '<div class="rooms">'+this._rooms(z).map((r,j)=>this._roomMarkup(r,i,j)).join('')+'</div>'+
         '<button class="tuning info" data-tuning="'+key+'" hidden></button>'+
         '<div class="chart-block"><div class="chart-title"><span>Temperature</span><div class="legend"><span><i></i>Room</span><span><i class="target-key"></i>Target</span>'+this._heatLegend(z)+'</div></div><div class="graph" data-chart="'+key+'-temperature"></div></div></section>';
@@ -288,7 +290,7 @@
       if(!c.cooling?.length){this._query('[data-tab="cooling"]').hidden=true;if(this._tab==='cooling')this._tab='overview';}
       this._showPage();
     }
-    _reactionMinutes(index=0) { const key=this._state(this._config?.zones?.[index]?.entity)?.attributes.reaction_time; return {fast:10,medium:30,slow:60}[key] || 30; }
+    _reactionMinutes(index=0) { const a=this._state(this._config?.zones?.[index]?.entity)?.attributes||{}; return number(a.occupancy_window_minutes)||{fast:10,medium:30,slow:60}[a.reaction_time]||30; }
     _viewKey() { return 'comfort-sense-dashboard:'+this._config.variant+':'+this._config.zones.map(z=>z.entity).join(','); }
     _restoreView() {
       try {
@@ -318,7 +320,7 @@
     }
     _relevant() {
       const c=this._config;
-      return [c.outdoor,c.furnace,c.runtime,c.power,...c.zones.flatMap(z=>[z.entity,z.source,z.relay,z.outdoor,z.active_room,z.demand,z.tuning,...this._rooms(z).flatMap(r=>[r.temperature,r.occupancy,r.presence])]),...(c.cooling||[]).map(a=>a.entity)].filter(Boolean);
+      return [c.outdoor,c.furnace,c.runtime,c.power,...c.zones.flatMap(z=>[z.entity,z.source,z.relay,z.outdoor,z.active_room,z.demand,z.tuning,z.minimum_occupancy,...this._rooms(z).flatMap(r=>[r.temperature,r.occupancy,r.presence])]),...(c.cooling||[]).map(a=>a.entity)].filter(Boolean);
     }
     _update(force=false) {
       if(!this._hass||!this._config||!this.shadowRoot.firstChild||!this._config.zones.length)return;
@@ -350,7 +352,9 @@
         if(previewNode){previewNode.hidden=!preview;previewNode.dataset.entity=z.ready_by||z.entity;previewNode.classList.toggle('active',preview?.status==='active');previewNode.classList.toggle('paused',['off','shadow','manual_hold','away','boost','overridden','unavailable'].includes(preview?.status));}
         this._text('[data-alarm-preview-title="'+i+'"]',preview?.title||'');
         this._text('[data-alarm-preview-detail="'+i+'"]',preview?.detail||'');
-        this._text('[data-reaction="'+i+'"]','Last '+this._reactionMinutes(i)+' min · %');
+        const minimum=number(a.minimum_occupancy_minutes)??this._value(z.minimum_occupancy),occupancySetting=this._query('[data-occupancy-setting="'+i+'"]');
+        if(occupancySetting){occupancySetting.hidden=minimum===null;occupancySetting.dataset.entity=z.minimum_occupancy||z.entity;occupancySetting.textContent='Auto minimum · '+minimum+' min in '+this._reactionMinutes(i)+' min';}
+        this._text('[data-reaction="'+i+'"]','Last '+this._reactionMinutes(i)+' min · %'+(minimum===null?'':' · '+minimum+' min minimum'));
         const measured=valid?number(a.current_temperature):null,target=valid?number(a.temperature):null,u=this._unit(z);
         const reading=this._query('[data-reading="'+i+'"]');
         const parts=this._fmt(measured).split('.');
@@ -388,6 +392,8 @@
           const data=this._roomReading(z,r),key=i+'-'+j,t=data.temperature,score=data.occupancy,node=this._query('[data-room="'+key+'"]');
           const room=a.rooms?.[r.id];
           node.classList.toggle('selected',(room?.weight||0)>0);
+          node.classList.toggle('below-minimum',room?.occupancy_eligible===false&&score>0);
+          node.querySelector('.room-score').title=room?.occupancy_eligible===false?'Below the minimum occupied time for Auto':'Occupied share of the recent history window';
           this._query('[data-presence="'+key+'"]').classList.toggle('occupied',data.occupied);
           const temp=this._query('[data-room-temp="'+key+'"]');
           temp.textContent=t===null?'Offline':this._fmt(t)+'°';temp.classList.toggle('offline',t===null);

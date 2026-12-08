@@ -118,6 +118,8 @@ class RuntimeMemoryTests(unittest.IsolatedAsyncioTestCase):
         self.r=runtime.Runtime(self.hass,self.entry)
         self.set("sensor.a","20","°C");self.set("sensor.b","20","°C")
         self.set("binary_sensor.a","on");self.set("binary_sensor.b","on")
+        for value in self.r.occupancy.values():
+            value.restore([(self.now.timestamp()-360,self.now.timestamp(),True)],self.now.timestamp(),600)
         await self.r.change(mode="heat")
         self.assertTrue(self.r.group_data["active"])
         self.r.group_pid.integral=0.3

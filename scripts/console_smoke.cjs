@@ -30,6 +30,7 @@ const assert = require("node:assert/strict");
     boost_temperature: 72,
     reaction_time: "medium",
     occupancy_margin: 30,
+    minimum_occupancy_minutes: 5,
     room_buffer: 3.6,
     boost_minutes: 60,
     manual_hold_minutes: 60,
@@ -282,6 +283,25 @@ const assert = require("node:assert/strict");
     };
   });
   assert.ok(order.room < order.behavior);
+  if(!await page.locator('details[data-disclosure="room-behavior"]').evaluate(el=>el.open))
+    await page.locator('details[data-disclosure="room-behavior"] > summary').click();
+  const minimum=page.getByRole('spinbutton',{name:'Minimum occupied time (minutes)',exact:false});
+  assert.equal(await minimum.inputValue(),'5');
+  assert.match(await page.locator('[data-occupancy-minimum-note]').textContent(),/5 minutes.*30 minutes.*16.7%/);
+  await minimum.fill('6');
+  assert.match(await page.locator('[data-occupancy-minimum-note]').textContent(),/6 minutes.*30 minutes.*20%/);
+  assert.equal(await minimum.evaluate(el=>el===el.getRootNode().activeElement),true);
+  await minimum.fill('5');
+  if(output){
+    await minimum.scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(output,'minimum-occupied-time-desktop.png'),fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+    await minimum.scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(output,'minimum-occupied-time-mobile.png'),fullPage:true});
+    await page.setViewportSize({width:1440,height:1400});
+  }
+  await page.locator('details[data-disclosure="room-behavior"] > summary').click();
+
   const picker = page.locator("sense-entity-picker").first();
   await picker.getByRole("combobox").fill("Study");
   await picker.getByRole("option").filter({ hasText: "Study temperature" }).click();

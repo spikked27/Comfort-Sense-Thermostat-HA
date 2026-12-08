@@ -104,6 +104,62 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await asyncio.gather(*self.hass.tasks,return_exceptions=True)
 
+    async def test_minimum_occupied_time_validation(self):
+        for value in (-1,31,float("nan"),float("inf")):
+            with self.assertRaises(ValueError):
+                runtime.validate({**self.entry.data,"minimum_occupancy_minutes":value})
+        for reaction in ("fast","medium","slow"):
+            value=runtime.validate({**self.entry.data,"reaction_time":reaction,"minimum_occupancy_minutes":5})
+            self.assertEqual(value["minimum_occupancy_minutes"],5)
+
+    async def test_five_minutes_filters_pet_history_and_uses_average_controller(self):
+        now=self.now.timestamp()
+        self.r.occupancy["a"].restore([(now-270,now,True)],now)
+        self.r.occupancy["b"].restore([],now)
+        self.set("binary_sensor.a","off");self.set("binary_sensor.b","off")
+        await self.r.change(mode="heat")
+        self.assertEqual(self.r.active_source,"Average")
+        self.assertFalse(self.r.group_data.get("active",False))
+        self.assertAlmostEqual(self.r.room_data["a"]["occupancy"],.15)
+        self.assertFalse(self.r.room_data["a"]["occupancy_eligible"])
+        self.assertEqual(self.r.room_data["a"]["weight"],.5)
+        self.r.config["minimum_occupancy_minutes"]=4
+        self.advance(30);await self.r.tick()
+        self.assertEqual(self.r.active_source,"A")
+        self.assertTrue(self.r.room_data["a"]["occupancy_eligible"])
+
+    async def test_minimum_is_minutes_across_reaction_windows_and_preserves_guards(self):
+        now=self.now.timestamp()
+        self.set("binary_sensor.a","off");self.set("binary_sensor.b","off")
+        self.set("sensor.a","17","°C");self.set("sensor.b","21","°C")
+        for reaction,window in (("fast",600),("medium",1800),("slow",3600)):
+            self.r.config["reaction_time"]=reaction
+            self.r.occupancy["a"].restore([(now-240,now,True)],now,window)
+            self.r.occupancy["b"].restore([],now,window)
+            await self.r.change(mode="heat")
+            self.assertEqual(self.r.active_source,"Average")
+            self.assertFalse(self.r.room_data["a"]["occupancy_eligible"])
+            self.assertTrue(self.r.guard_data["a"]["cold"])
+            self.assertGreater(self.r.duty,0)
+        self.r.source="a"
+        self.advance(30);await self.r.tick()
+        self.assertEqual(self.r.active_source,"A")
+        self.assertFalse(self.r.room_data["a"]["occupancy_eligible"])
+
+    async def test_auto_alarm_uses_average_forecast_when_no_room_meets_minimum(self):
+        now=self.now.timestamp()
+        self.set("binary_sensor.a","off");self.set("binary_sensor.b","off")
+        self.r.occupancy["a"].restore([(now-270,now,True)],now)
+        self.r.occupancy["b"].restore([(now-270,now,True)],now)
+        self.r.models[runtime.AVERAGE]=runtime.ThermalModel(1.8,.06,.15,1800,.1,.9,now,800)
+        self.r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="Auto",morning_target=23)
+        self.set("sensor.alarm",datetime.fromtimestamp(now+1800,timezone.utc).isoformat())
+        await self.r.change(mode="heat")
+        self.assertEqual(self.r.active_source,"Average")
+        self.assertEqual(self.r.morning_plan["confidence"],"learned")
+        self.assertTrue(self.r.morning_plan["selected"])
+        self.assertGreater(self.r.morning_plan["required_duty"],0)
+
     async def test_shadow_never_calls_heater(self):
         self.r.mode="heat"
         await self.r.tick()

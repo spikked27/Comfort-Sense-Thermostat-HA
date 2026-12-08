@@ -15,7 +15,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         if entity.domain == "number" and entity.platform == "comfort_sense" and entity.unique_id.endswith(("_target","_hot_buffer","_cold_buffer")):
             registry.async_remove(entity.entity_id)
     runtime=hass.data[DOMAIN][entry.entry_id]
-    entities=[SettingNumber(runtime,"occupancy_margin","Occupancy grouping tolerance",0,100,1,"%")]
+    entities=[SettingNumber(runtime,"minimum_occupancy_minutes","Minimum occupied time",0,60,0.5,"min"),
+              SettingNumber(runtime,"occupancy_margin","Occupancy grouping tolerance",0,100,1,"%")]
     entities.append(SettingNumber(runtime,"room_buffer","Room protection buffer",0,10,0.1,delta=True))
     entities.append(SettingNumber(runtime,"manual_hold_minutes","Manual hold duration",1,1440,1,"min"))
     for preset in ("comfort","away","sleep","boost"):
@@ -37,6 +38,7 @@ class SettingNumber(ComfortSenseEntity, NumberEntity):
         self.low,self.high=low,high
         self._attr_entity_registry_visible_default=key not in ("kp","ki","kd","average_kp","average_ki","average_kd")
         super().__init__(runtime,f"config_{room_id+'_' if room_id else ''}{key}",label)
+        if key=="minimum_occupancy_minutes":self._attr_icon="mdi:account-clock-outline"
         self._attr_native_step=step
         self._attr_native_unit_of_measurement=unit
         if temperature:
@@ -56,6 +58,7 @@ class SettingNumber(ComfortSenseEntity, NumberEntity):
     @property
     def native_max_value(self):
         high=min(self.high,self.runtime.config["max_temperature"]-0.1) if self.temperature else self.high
+        if self.key=="minimum_occupancy_minutes":high=min(high,self.runtime.occupancy_window_minutes)
         return display_rate(high,self.unit) if self.delta else high
 
     @property
@@ -63,6 +66,12 @@ class SettingNumber(ComfortSenseEntity, NumberEntity):
         config=next(r for r in self.runtime.rooms if r["id"]==self.room_id) if self.room_id else self.runtime.config
         value=self.runtime.comfort_temperature if self.key=="comfort_temperature" else config[self.key]
         return display_rate(value,self.unit) if self.delta else value
+
+    @property
+    def extra_state_attributes(self):
+        if self.key!="minimum_occupancy_minutes":return {}
+        return {"history_window_minutes":self.runtime.occupancy_window_minutes,
+                "equivalent_percent":round(self.runtime.minimum_occupancy_score*100,3)}
 
     async def async_set_native_value(self,value):
         try:

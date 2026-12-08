@@ -82,3 +82,13 @@ Review this value after upgrading. The old per-room buffer entities are removed.
 manual tuning choices and gains are preserved.
 
 Preset temperatures are grouped under **Temperature Preset Away**, **Temperature Preset Boost**, **Temperature Preset Comfort** and **Temperature Preset Sleep** on the device Configuration page. Comfort edits the saved normal thermostat target; it stays synchronized with the dial. Editing Comfort during Away, Sleep, Boost or a schedule does not interrupt that active mode or plan. Existing preset entity IDs stay unchanged on upgrade.
+
+## Minimum occupied time
+
+Each thermostat has a **Minimum occupied time** number in its device Configuration
+section, also available under **Rooms → Room behavior** in the console. The
+default is 5 minutes of accumulated sensor-on time within the reaction window.
+Each room must qualify independently before it can lead or join an Auto group.
+If none qualify, Auto uses Average; explicit room/average choices and all room
+temperature protection remain available. This does not alter a basement occupancy
+preset automation or the home-presence Away delay.

@@ -6,8 +6,18 @@ Each room has a time-weighted moving occupancy average over 10, 30 or 60 minutes
 (Fast, Medium or Slow). Any selected binary sensor On counts as occupied; unavailable
 occupancy is treated as no positive evidence and is flagged in diagnostics. The
 leading score defines a group using symmetric relative difference (default 30%). All members have equal weight. Existing members have a 2% exit allowance. Zero tolerance follows one winner; ties retain the current room. A fully occupied old room and newly occupied room cross after half a window;
-intermittent sensor events naturally change that time. Startup assumes no history.
-Scores below a combined 0.05 fall back to Average. Confirmed home absence selects
+intermittent sensor events naturally change that time. Startup restores recent
+Recorder or saved occupancy history, and builds from new observations when neither
+is available.
+Each room must meet **Minimum occupied time** before Auto can follow or group it.
+The default is **5 minutes of accumulated sensor-on time** in the selected history
+window. For Medium, that is 16.7%; 15% represents 4.5 minutes and does not qualify.
+Short detections add together, including any off-delay in the source sensor.
+If no valid room qualifies, Auto falls back to Average. A zero-minute minimum
+allows any positive occupancy history to qualify. Explicit room choices and
+Average bypass this filter; all room temperature guards remain active.
+The minimum stays in minutes when reaction time changes, and cannot exceed the
+history window. Confirmed home absence selects
 Away independently. Every ordinary source uses the single thermostat comfort setpoint.
 
 A room uses the median of valid temperature readings (the midpoint for an even
