@@ -33,13 +33,18 @@ jobs:
       - run: python scripts/run_ha_tests.py ha_tests -v
   console:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-save --prefix /tmp/comfort-browser playwright@1.56.1
-      - run: /tmp/comfort-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Use the runner's preinstalled Chrome
+        run: |
+          comfort_browser=$(command -v google-chrome)
+          echo "CONSOLE_BROWSER=$comfort_browser" >> "$GITHUB_ENV"
+          "$comfort_browser" --version
       - run: node scripts/console_smoke.cjs
         env:
           NODE_PATH: /tmp/comfort-browser/node_modules
