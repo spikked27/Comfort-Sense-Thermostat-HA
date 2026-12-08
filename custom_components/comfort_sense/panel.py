@@ -10,7 +10,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er, area_registry as ar
 
-from .const import DEFAULTS, DOMAIN
+from .const import DEFAULTS, DOMAIN, OCCUPANCY_WINDOWS
 from .settings import validate
 from .units import display_temperature, native_temperature, display_rate, native_rate
 
@@ -129,6 +129,7 @@ def snapshot(hass):
             if data.get("occupancy_unavailable"):issue("warning",f"{room['name']}: occupancy unavailable","Room selection may fall back to the average.","rooms")
             rooms.append({"id":room["id"],"temperature":display_temperature(temperature,unit) if temperature is not None else None,
                 "occupancy":round(data.get("occupancy",0)*100),"active":data.get("weight",0)>0,
+                "occupancy_eligible":data.get("occupancy_eligible",False),
                 "learning":data.get("tuning_status","Waiting for observations"),"learned":bool(data.get("model")),
                 "excluded":data.get("excluded_sensors",[])})
         external=[]
@@ -158,7 +159,7 @@ def snapshot(hass):
         catalog.append({"entity_id":state.entity_id,"name":state.name,"state":state.state,
             "unit":state.attributes.get("unit_of_measurement",""),"device_class":state.attributes.get("device_class"),
             "area_id":entity.area_id if entity else None})
-    return {"unit":unit,"entries":entries,"entities":catalog,
+    return {"unit":unit,"occupancy_windows":{k:v/60 for k,v in OCCUPANCY_WINDOWS.items()},"entries":entries,"entities":catalog,
         "areas":[{"id":a.id,"name":a.name} for a in ar.async_get(hass).areas.values()]}
 
 

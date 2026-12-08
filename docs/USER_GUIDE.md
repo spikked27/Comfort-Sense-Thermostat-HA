@@ -15,7 +15,7 @@ excluded. All rooms still receive heat together because there is one shared rela
 
 ## Temperature and presets
 
-The main dial sets **one comfort target** and returns to Comfort. It stays the same as Auto changes rooms or you select a room or Average. The **Active room** sensor shows the actual room being followed, even when the selector says Auto. Temperature fields follow HA's Celsius/Fahrenheit preference.
+The main dial starts a temporary **Manual hold** (one hour by default), leaving saved preset temperatures unchanged. The selected preset resumes when the hold ends. The target stays the same as Auto changes rooms or you select a room or Average. The **Active room** sensor shows the actual room being followed, even when the selector says Auto. Temperature fields follow HA's Celsius/Fahrenheit preference.
 
 Choose reaction on the thermostat **device page → Configuration → Occupancy reaction time** (also available in the options flow):
 
@@ -25,7 +25,9 @@ Choose reaction on the thermostat **device page → Configuration → Occupancy 
 | Medium (default) | 30 minutes | About 15 minutes |
 | Slow | 60 minutes | About 30 minutes |
 
-These are moving averages, not fixed timers. Intermittent motion changes the crossover time. Room occupancy sensors expose the percentage of each window occupied. No history is restored after restart; the window builds from fresh observations.
+**Minimum occupied time** is entered in minutes, under **Rooms → Room behavior** or the thermostat device’s **Configuration** section. The default is 5 minutes within the selected history window. At Medium, 15% means 4½ minutes in the last 30 minutes; five minutes corresponds to 16.7%. Several short detections can add up to the minimum. Auto follows or groups only rooms that individually qualify, and uses Average when none qualify. This does not change household Away detection or disable room temperature protection.
+
+These are moving averages, not fixed timers. Intermittent motion changes the crossover time. Room occupancy sensors expose the percentage of each window occupied. Recent history is restored from Recorder, with saved recent observations as a fallback; downtime is not counted as occupied.
 
 | Preset | What happens |
 |---|---|

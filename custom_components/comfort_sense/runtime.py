@@ -13,8 +13,8 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import AVERAGE, DOMAIN
-from .control import Occupancy, PID, Relay, RoomGuard, GroupForecast, celsius, deadline_plan, presence, weights
+from .const import AVERAGE, DOMAIN, OCCUPANCY_WINDOWS
+from .control import Occupancy, PID, Relay, RoomGuard, GroupForecast, celsius, deadline_plan, presence, weights, occupancy_candidates
 from .learning import Sample, ThermalModel, EarlyResponse, identify, identify_early
 from .settings import validate
 from .scheduling import windows, choose
@@ -188,7 +188,7 @@ class Runtime:
                 self.group_adaptation = AdaptivePID.restore(group.get("state", {}), now)
                 self.group_adaptation_members = tuple(sorted(members))
         intervals,self.occupancy_history,observed_at = await restore_windows(self.hass,self.rooms,saved.get("occupancy"))
-        window = {"fast":600,"medium":1800,"slow":3600}[self.config["reaction_time"]]
+        window = OCCUPANCY_WINDOWS[self.config["reaction_time"]]
         for room in self.rooms:
             self.occupancy[room["id"]].restore(intervals[room["id"]],observed_at,window)
         self.last_tick = observed_at
@@ -472,7 +472,16 @@ class Runtime:
                 self.schedule_cache.pop(eid,None)
                 self.schedule_status[binding["id"]]="Could not read Schedule helper"
 
+    @property
+    def occupancy_window_minutes(self):
+        return OCCUPANCY_WINDOWS[self.config["reaction_time"]]/60
+
+    @property
+    def minimum_occupancy_score(self):
+        return self.config["minimum_occupancy_minutes"]/self.occupancy_window_minutes
+
     def plan_schedules(self,now,valid,scores,away):
+        occupied_candidates=occupancy_candidates(scores,valid,self.minimum_occupancy_score)
         local=dt_util.as_local(dt_util.utc_from_timestamp(now))
         alarm=self.morning.window(self.config,self.hass.states,now,local.tzinfo)
         self.schedule_status["morning_alarm"]=self.morning.status
@@ -511,11 +520,11 @@ class Runtime:
                     if window.start>now+self.config["max_preheat_minutes"]*60 and window is not upcoming:
                         continue
                     selection=weights(scores,valid,selected=window.source,previous=self.auto_room,
-                        margin=self.config["occupancy_margin"]/100,previous_members=self.auto_members)
+                        margin=self.config["occupancy_margin"]/100,previous_members=self.auto_members,minimum=self.minimum_occupancy_score)
                     temperature=sum(self.room_data[rid]["temperature"]*weight for rid,weight in selection.items()) if selection else None
-                    model=self.model(next(iter(selection)),now) if window.source=="Auto" and len(selection)==1 and sum(scores.get(rid,0) for rid in valid)>=0.05 else self.model(window.source,now) if window.source not in ("Auto","Average") else (
-                        self.model(AVERAGE,now) if len(valid)==len(self.rooms) and (window.source=="Average" or sum(scores.get(rid,0) for rid in valid)<0.05) else None)
-                    if window.source=="Auto" and len(selection)>1 and sum(scores.get(rid,0) for rid in valid)>=0.05:
+                    model=self.model(next(iter(selection)),now) if window.source=="Auto" and len(selection)==1 and bool(occupied_candidates) else self.model(window.source,now) if window.source not in ("Auto","Average") else (
+                        self.model(AVERAGE,now) if len(valid)==len(self.rooms) and (window.source=="Average" or not occupied_candidates) else None)
+                    if window.source=="Auto" and len(selection)>1 and bool(occupied_candidates):
                         model=GroupForecast([(self.model(rid,now),self.room_data[rid]["temperature"]) for rid in selection]) if all(self.model(rid,now) for rid in selection) else None
                     prediction=(deadline_plan(now,window.start,window.end-window.start,temperature,
                         window.target,model,self.outdoor,self.config["fallback_heat_rate"],self.config["max_preheat_minutes"]*60)
@@ -603,7 +612,7 @@ class Runtime:
                 states = [self.hass.states.get(e) for e in room["occupancy_sensors"]]
                 occupied = any(s and s.state == "on" for s in states)
                 scores[rid] = self.occupancy[rid].moving_average(occupied, dt,
-                    {"fast":600,"medium":1800,"slow":3600}[self.config["reaction_time"]])
+                    OCCUPANCY_WINDOWS[self.config["reaction_time"]])
                 target = self.comfort_temperature
                 if away:
                     target = self.config["away_temperature"]
@@ -620,9 +629,12 @@ class Runtime:
                     "occupancy_unavailable": [e for e,s in zip(room["occupancy_sensors"],states) if not s or s.state not in ("on", "off")]}
                 if temperature is not None:
                     valid.append(rid)
+            occupied_candidates=occupancy_candidates(scores,valid,self.minimum_occupancy_score)
+            for rid,row in self.room_data.items():
+                row["occupancy_eligible"]=rid in occupied_candidates
             source = self.source
             auto_selection = weights(scores,valid,previous=self.auto_room,margin=self.config["occupancy_margin"]/100,
-                previous_members=self.auto_members)
+                previous_members=self.auto_members,minimum=self.minimum_occupancy_score)
             self.auto_members = tuple(sorted(auto_selection))
             self.auto_room = next(iter(auto_selection)) if len(auto_selection)==1 else None
             if self.preset == "sleep" and self.config["sleep_room"] and not away:
@@ -646,11 +658,11 @@ class Runtime:
                             self.room_data[rid]["schedule"]=plan
             selected = weights(scores, valid, average=away or self.preset == "boost",
                                selected="Average" if away or self.preset == "boost" else source,previous=self.auto_room,
-                               margin=self.config["occupancy_margin"]/100,previous_members=self.auto_members)
+                               margin=self.config["occupancy_margin"]/100,previous_members=self.auto_members,minimum=self.minimum_occupancy_score)
             if scheduled and all(p["source"] not in ("Auto","Average") for p in scheduled):
                 selected = {rid: 1/len(scheduled_rooms) for rid in scheduled_rooms}
             average_control = not scheduled_rooms and (away or self.preset == "boost" or source == "Average" or
-                              source == "Auto" and sum(scores.get(rid,0) for rid in valid) < 0.05)
+                              source == "Auto" and not occupied_candidates)
             group_control = not average_control and not scheduled_rooms and len(selected)>1
             self.active_source = "Average" if average_control and selected else " + ".join(r["name"] for r in self.rooms if r["id"] in selected) if selected else "Unavailable"
             self.current_temperature = sum(self.room_data[rid]["temperature"] * w for rid,w in selected.items()) if selected else None

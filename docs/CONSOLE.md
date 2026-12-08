@@ -40,7 +40,10 @@ Comfort Sense's own calculated temperature entities cannot be selected as inputs
 Occupancy sensors are optional. Rooms without them can still contribute to
 Average. Required temperature inputs and optional occupancy inputs show live
 connection status. Expand **Room behavior**, below the room cards, to change
-reaction time or grouping tolerance. Medium uses 30 minutes of occupancy history.
+reaction time, **Minimum occupied time (minutes)**, or grouping tolerance.
+The minimum defaults to 5 minutes. The page shows its equivalent percentage for
+the selected history window; Medium uses 30 minutes. Below-minimum rooms cannot
+lead or join an Auto group, and Auto uses Average when no room qualifies.
 The shared room protection buffer is under **Heating → Protection & cycling**.
 
 Automatic tuning is the default. Expand **Room tuning** and choose Manual only

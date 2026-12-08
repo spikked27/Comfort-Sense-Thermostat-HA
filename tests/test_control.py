@@ -101,6 +101,29 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(control.weights({"a":0.5,"b":0.5,"c":0.5},["a","b","c"],margin=0.3),{"a":1/3,"b":1/3,"c":1/3})
         self.assertEqual(control.weights({"a":1,"b":1},["a","b"],margin=0),{"a":1})
 
+    def test_minimum_occupied_time_filters_each_room_before_grouping(self):
+        minimum=5/30
+        self.assertEqual(control.weights({"a":.15,"b":0},["a","b"],minimum=minimum),{"a":.5,"b":.5})
+        self.assertEqual(control.weights({"a":.15,"b":.15},["a","b"],minimum=minimum),{"a":.5,"b":.5})
+        self.assertEqual(control.weights({"a":.18,"b":.15},["a","b"],minimum=minimum,margin=.3),{"a":1})
+        self.assertEqual(control.weights({"a":minimum,"b":.18},["a","b"],minimum=minimum,margin=.3),{"a":.5,"b":.5})
+        self.assertEqual(control.weights({"a":0,"b":0},["a","b"],minimum=0),{"a":.5,"b":.5})
+        self.assertEqual(control.weights({"a":.001,"b":0},["a","b"],minimum=0),{"a":1})
+        self.assertEqual(control.weights({"a":.99,"b":1},["a","b"],minimum=1),{"b":1})
+
+    def test_minimum_does_not_filter_explicit_room_or_average(self):
+        self.assertEqual(control.weights({"a":0,"b":1},["a","b"],selected="a",minimum=.5),{"a":1})
+        self.assertEqual(control.weights({"a":0,"b":1},["a","b"],selected="Average",minimum=.5),{"a":.5,"b":.5})
+        self.assertEqual(control.weights({"a":.8,"b":1},["a"],selected="b",minimum=.5),{})
+
+    def test_occupancy_percent_is_accumulated_sensor_on_time(self):
+        occupancy=control.Occupancy()
+        occupancy.moving_average(True,120)
+        occupancy.moving_average(False,120)
+        occupancy.moving_average(True,150)
+        self.assertAlmostEqual(occupancy.score,.15)
+        self.assertAlmostEqual(occupancy.score*30,4.5)
+
     def test_room_guard_hysteresis_disabled_and_missing_inputs(self):
         guard=control.RoomGuard()
         guard.update(22,21,1,2);self.assertTrue(guard.hot)

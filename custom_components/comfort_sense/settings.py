@@ -1,7 +1,7 @@
 """Validate shared settings for setup, options and stored entry data."""
 import math
 from datetime import time
-from .const import DEFAULTS
+from .const import DEFAULTS, OCCUPANCY_WINDOWS
 from .scheduling import migrate_config
 
 
@@ -11,7 +11,7 @@ def validate(config):
         raise ValueError("A switch heater is required")
     for key, low, high in [
         ("comfort_temperature", 5, 27), ("away_temperature", 5, 27), ("boost_temperature", 5, 27),
-        ("occupancy_margin",0,100),
+        ("occupancy_margin",0,100), ("minimum_occupancy_minutes",0,60),
         ("room_buffer",0,10), ("morning_target",5,27), ("morning_duration",1,240),
         ("sleep_temperature", 5, 27), ("boost_minutes", 1, 240), ("manual_hold_minutes",1,1440),
         ("occupancy_rise_minutes", 1, 60), ("occupancy_decay_minutes", 1, 180),
@@ -30,6 +30,8 @@ def validate(config):
     rooms = config.get("rooms", [])
     if config["reaction_time"] not in ("fast","medium","slow"):
         raise ValueError("Choose Fast, Medium or Slow occupancy reaction")
+    if config["minimum_occupancy_minutes"] > OCCUPANCY_WINDOWS[config["reaction_time"]]/60:
+        raise ValueError("Minimum occupied time must fit within the selected occupancy history window")
     if config["average_tuning_mode"] not in ("manual", "auto"):
         raise ValueError("Choose manual or automatic average tuning")
     if not rooms or len(rooms) > 20:

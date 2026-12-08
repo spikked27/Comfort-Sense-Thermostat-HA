@@ -468,6 +468,13 @@ class ComfortSensePanel extends HTMLElement {
   minutes(label, path, hint = "", min = 0.5, max = 60) {
     return `<label class="field"><span>${label}</span><input class="input" data-field="${path}" data-scale="60" type="number" value="${Number(this.value(path)) / 60}" min="${min}" max="${max}" step="0.5">${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
   }
+  occupancyWindow() {
+    return this.data.occupancy_windows?.[this.draft.reaction_time]||{fast:10,medium:30,slow:60}[this.draft.reaction_time]||30;
+  }
+  occupancyMinimumNote() {
+    const minutes=Number(this.draft.minimum_occupancy_minutes??5),window=this.occupancyWindow();
+    return minutes===0?'Any positive occupancy history can qualify for Auto.':`${minutes} minutes of sensor-on time in the last ${window} minutes (${Number((minutes/window*100).toFixed(1))}%). Short detections add together.`;
+  }
   rooms() {
     const ready = this.draft.rooms.filter((r) => this.roomHealth(r).ready > 0).length;
     return (
@@ -484,7 +491,7 @@ class ComfortSensePanel extends HTMLElement {
           return `<section class="card room-editor"><div class="cardhead"><h2>${escapeHTML(r.name || "New room")}</h2>${this.pill(health.ready ? "Temperature ready" : r.temperature_sensors.length ? "Sensor unavailable" : "Add temperature", health.ready ? "good" : "warning")}</div><div class="room-snapshot"><span>${this.temp(live.temperature)}${this.data.unit}</span><span>${live.occupancy || 0}% occupancy history</span></div>${this.field("Room name", `rooms.${i}.name`)}<div class="space">${this.picker("Temperature sensors", `rooms.${i}.temperature_sensors`, "temperature", true, "Select original room sensors; multiple readings are combined.", "Required")}${this.selectionNote(r.temperature_sensors)}</div><div class="space">${this.picker("Occupancy sensors", `rooms.${i}.occupancy_sensors`, "binary_sensor", true, "Without occupancy, the room can still contribute to Average.", "Optional")}${this.selectionNote(r.occupancy_sensors, "binary_sensor")}</div><details data-disclosure="room-tuning:${escapeHTML(r.id)}" ${r.tuning_mode === "manual" ? "open" : ""}><summary>Room tuning · ${r.tuning_mode === "auto" ? "Automatic" : "Manual"}</summary>${this.select("PID tuning", `rooms.${i}.tuning_mode`, { auto: "Automatic · recommended", manual: "Manual PID values" })}${r.tuning_mode === "manual" ? this.gains(`rooms.${i}.`) : `<p class="hint">Learns from normal heating. Fallback gains are used until a model is accepted.</p>`}</details><details data-disclosure="room-options:${escapeHTML(r.id)}" class="room-options"><summary>Room options</summary><button class="button danger" data-remove-room="${i}" aria-label="Remove ${escapeHTML(r.name)}">Remove room</button></details></section>`;
         })
         .join("")}</div>
-      <details data-disclosure="room-behavior" class="card disclosure"><summary><span>Room behavior</span><span class="summary-value">${escapeHTML(this.draft.reaction_time)} · ${this.draft.occupancy_margin}% grouping</span></summary><div class="field"><span>Reaction speed</span><div class="segments">${[
+      <details data-disclosure="room-behavior" class="card disclosure"><summary><span>Room behavior</span><span class="summary-value">${escapeHTML(this.draft.reaction_time)} · ${this.draft.minimum_occupancy_minutes??5} min minimum · ${this.draft.occupancy_margin}% grouping</span></summary><div class="field"><span>Reaction speed</span><div class="segments">${[
         ["fast", "Fast", "10-minute history"],
         ["medium", "Medium", "30-minute history"],
         ["slow", "Slow", "60-minute history"],
@@ -495,7 +502,7 @@ class ComfortSensePanel extends HTMLElement {
         )
         .join(
           "",
-        )}</div></div><div class="space">${this.number("Group similarly occupied rooms (%)", "occupancy_margin", "Rooms within this occupancy margin are averaged together.", 'min="0" max="100"')}</div><button class="button quiet" data-tab="equipment">Room temperature protection →</button></details>`
+        )}</div></div><div class="space">${this.number("Minimum occupied time (minutes)", "minimum_occupancy_minutes", "Each room must meet this minimum before Auto can follow or group it.", `min="0" max="${this.occupancyWindow()}" step="0.5"`)}<p class="hint" data-occupancy-minimum-note>${this.occupancyMinimumNote()}</p><p class="hint">When no room qualifies, Auto uses the average. Explicit room choices, schedules and temperature protection still apply.</p></div><div class="space">${this.number("Group similarly occupied rooms (%)", "occupancy_margin", "Rooms within this occupancy margin are averaged together.", 'min="0" max="100"')}</div><button class="button quiet" data-tab="equipment">Room temperature protection →</button></details>`
     );
   }
   externalSchedules() {
@@ -645,6 +652,8 @@ class ComfortSensePanel extends HTMLElement {
   updateTop() {
     const s = this.shadowRoot.querySelector("#save-state");
     if (s) s.textContent = this.dirty ? "Unsaved changes" : "All changes saved";
+    const occupancyNote=this.shadowRoot.querySelector('[data-occupancy-minimum-note]');
+    if(occupancyNote)occupancyNote.textContent=this.occupancyMinimumNote();
     const preview=this.shadowRoot.querySelector('[data-plan-preview]');
     if(preview)preview.innerHTML=this.planPreview();
     const morningStatus=this.shadowRoot.querySelector('[data-morning-status]');
@@ -840,6 +849,7 @@ class ComfortSensePanel extends HTMLElement {
       room_buffer: "Room protection buffer",
       reaction_time: "Occupancy reaction time",
       occupancy_margin: "Occupancy grouping tolerance",
+      minimum_occupancy_minutes: "Minimum occupied time",
     };
     const active = !this.draft.shadow && (this.base.shadow || this.base.heater !== this.draft.heater);
     const dialog = document.createElement("div");

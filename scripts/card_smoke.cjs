@@ -52,6 +52,10 @@ const root=path.resolve(__dirname,'..');
       window.alarmPlan={binding_id:'morning_alarm',source:'Average',source_name:'Average',target:20,start:wake.getTime()/1000,end:wake.getTime()/1000+3600,estimated_start:wake.getTime()/1000-7200,heat_needed:true,status:'scheduled',active:false,selected:false};
       h.states['climate.upper'].attributes.morning_plan=alarmPlan;
       catalog.thermostats[0].ready_by='sensor.upper_ready_by';
+      catalog.thermostats[0].minimum_occupancy='number.upper_minimum';
+      h.states['number.upper_minimum']={state:'5',attributes:{unit_of_measurement:'min'}};
+      h.states['climate.upper'].attributes.minimum_occupancy_minutes=5;
+      h.states['climate.upper'].attributes.occupancy_window_minutes=30;
       window.card=document.createElement('comfort-sense-card');
       card.addEventListener('hass-more-info',event=>more.push({entity:event.detail.entityId,bubbles:event.bubbles,composed:event.composed}));
       card.setConfig({layout:'full',furnace:'binary_sensor.furnace',runtime:'sensor.runtime',power:'sensor.power'});
@@ -71,6 +75,7 @@ const root=path.resolve(__dirname,'..');
       ['[data-global-more="furnace"]','binary_sensor.furnace'],['[data-global-more="runtime"]','sensor.runtime']
       ,['[data-alarm-preview="0"]','sensor.upper_ready_by']
     ];
+    expected.push(['[data-occupancy-setting="0"]','number.upper_minimum']);
     for(const [selector,entity] of expected){await page.locator(selector).first().click();assert.equal(await page.evaluate(()=>more.at(-1).entity),entity);}
     assert.deepEqual(await page.evaluate(()=>more.map(x=>[x.bubbles,x.composed]).every(x=>x.every(Boolean))),true);
     assert.equal(await page.evaluate(()=>calls.length),0,'Readings must never change equipment');
@@ -85,6 +90,16 @@ const root=path.resolve(__dirname,'..');
     await page.waitForFunction(()=>card._historyRange===12);
     const graph=page.locator('[data-chart="0-rooms"]');await graph.click({position:{x:200,y:40}});
     const selected=await page.evaluate(()=>card._graphSelections.get(card.shadowRoot.querySelector('[data-chart="0-rooms"]')).time);
+    await page.evaluate(()=>{
+      h.states['climate.upper']={...h.states['climate.upper'],attributes:{...h.states['climate.upper'].attributes,minimum_occupancy_minutes:6,
+        rooms:{...h.states['climate.upper'].attributes.rooms,living:{...h.states['climate.upper'].attributes.rooms.living,occupancy:.15,occupancy_eligible:false}}}};
+      card.hass={...h};
+    });
+    assert.match(await page.locator('[data-occupancy-setting="0"]').textContent(),/6 min in 30 min/);
+    assert.equal(await page.locator('[data-room="0-0"]').evaluate(el=>el.classList.contains('below-minimum')),true);
+    assert.equal(await page.locator('[data-room-score="0-0"]').textContent(),'15%');
+    assert.equal(await page.evaluate(()=>card._graphSelections.get(card.shadowRoot.querySelector('[data-chart="0-rooms"]')).time),selected);
+
     await graph.locator('.graph-tooltip-row').first().click();
     assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.living_temp');
     // A room update must keep the same controls, focus, page, range and graph cursor.

@@ -33,7 +33,7 @@ async def test_configuration_entities_live_persistence_units_and_no_unload(hass)
     registry=er.async_get(hass)
     entities=er.async_entries_for_config_entry(registry,entry.entry_id)
     settings=[e for e in entities if "_config_" in e.unique_id]
-    assert len(settings)==20
+    assert len(settings)==21
     assert all(e.entity_category==EntityCategory.CONFIG for e in settings)
     assert registry.async_get("select.test_heat_temperature_source").entity_category is None
     duration="number.test_heat_manual_hold_duration"
@@ -98,3 +98,38 @@ async def test_configuration_manual_gains_do_not_change_auto_model_selection(has
     await hass.services.async_call("select","select_option",{"entity_id":"select.test_heat_living_room_pid_tuning","option":"Manual"},blocking=True)
     assert runtime.pids["living"].kp==0.5
     assert runtime.mode=="heat"
+
+
+async def test_minimum_occupied_minutes_live_control_and_diagnostics(hass):
+    entry,runtime=await setup(hass)
+    now=dt_util.utcnow().timestamp()
+    runtime.occupancy["living"].restore([(now-270,now,True)],now)
+    runtime.occupancy["bed"].restore([],now)
+    hass.states.async_set("binary_sensor.living","off")
+    hass.states.async_set("binary_sensor.bed","off")
+    await runtime.change(mode="heat")
+    await hass.async_block_till_done()
+    entity="number.test_heat_minimum_occupied_time"
+    setting=hass.states.get(entity)
+    assert float(setting.state)==5
+    assert setting.attributes["unit_of_measurement"]=="min"
+    assert setting.attributes["max"]==30
+    sensor=hass.states.get("sensor.test_heat_living_room_occupancy")
+    assert float(sensor.state)==pytest.approx(15,abs=.1)
+    assert sensor.attributes["occupied_minutes"]==pytest.approx(4.5,abs=.01)
+    assert not sensor.attributes["eligible_for_auto"]
+    assert runtime.active_source=="Average"
+    model=ThermalModel(1.8,.06,.15,1800,.1,.9,now,800)
+    runtime.models["living"]=model
+    await hass.services.async_call("number","set_value",{"entity_id":entity,"value":4},blocking=True)
+    await hass.async_block_till_done()
+    assert runtime.models["living"] is model
+    assert float(hass.states.get("sensor.test_heat_living_room_occupancy").state)==pytest.approx(15,abs=.1)
+    assert hass.data[DOMAIN][entry.entry_id] is runtime
+    assert runtime.active_source=="Living Room"
+    assert runtime.mode=="heat"
+    assert entry.options["minimum_occupancy_minutes"]==4
+    assert hass.states.get("sensor.test_heat_living_room_occupancy").attributes["eligible_for_auto"]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN][entry.entry_id].config["minimum_occupancy_minutes"]==4

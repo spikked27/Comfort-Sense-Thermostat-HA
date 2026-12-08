@@ -130,3 +130,8 @@ The dashboard discovery API is read-only and works for normal and read-only HA
 users. It respects entity read permissions. The configuration console continues
 to require administrator access; service actions retain Home Assistant's normal
 permission checks.
+
+Full and Medium show **Auto minimum · 5 min in 30 min** (using the thermostat’s
+current settings). Tap it to open the Minimum occupied time Configuration entity.
+Occupancy percentages and graphs keep their raw history; below-minimum scores
+are muted, and More Info shows occupied minutes, the window and Auto eligibility.

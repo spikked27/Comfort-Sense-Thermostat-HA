@@ -87,21 +87,27 @@ class Occupancy:
         return self.score
 
 
-def weights(scores, valid, average=False, selected="Auto", previous=None, margin=0.0, previous_members=()):
+def occupancy_candidates(scores, valid, minimum=0.05):
+    """Each room must meet the minimum on its own; zero history is unoccupied."""
+    return [r for r in valid if scores.get(r,0)>0 and scores.get(r,0)+1e-9>=minimum]
+
+
+def weights(scores, valid, average=False, selected="Auto", previous=None, margin=0.0, previous_members=(), minimum=0.05):
     if not valid:
         return {}
     if selected not in ("Auto", "Average"):
         return {selected: 1.0} if selected in valid else {}
-    if average or selected == "Average" or sum(scores.get(r, 0) for r in valid) < 0.05:
+    candidates=occupancy_candidates(scores,valid,minimum)
+    if average or selected == "Average" or not candidates:
         return {r: 1 / len(valid) for r in valid}
-    maximum = max(scores.get(r, 0) for r in valid)
+    maximum = max(scores.get(r, 0) for r in candidates)
     if margin > 0:
         # Symmetric relative difference, matching the original room templates.
-        members = [r for r in valid if scores.get(r,0)>0 and
+        members = [r for r in candidates if
                    2*(maximum-scores[r])/(maximum+scores[r]) <= margin+(0.02 if r in previous_members else 0)+1e-9]
         return {r:1/len(members) for r in members}
     # Keep the current room at a tie instead of oscillating between equal scores.
-    winner = previous if previous in valid and scores.get(previous,0) >= maximum-1e-9 else max(valid,key=lambda r:scores.get(r,0))
+    winner = previous if previous in candidates and scores.get(previous,0) >= maximum-1e-9 else max(candidates,key=lambda r:scores.get(r,0))
     return {winner: 1.0}
 
 

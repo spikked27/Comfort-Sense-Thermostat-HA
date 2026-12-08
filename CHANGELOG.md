@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.7a1
+
+- Add a per-thermostat Minimum occupied time setting, entered in minutes in the device Configuration section and Rooms → Room behavior. New and upgraded thermostats default to 5 minutes within their selected occupancy history window.
+- Filter each room independently before Auto selection and grouping; fall back to the dedicated Average controller when no room qualifies. Explicit room/average selections, alarm and weekly schedules, Away detection and all temperature guards remain available.
+- Keep raw occupancy history visible. Room sensor attributes show occupied minutes and eligibility; Full and Medium cards show a tappable minimum-time summary and mute below-minimum scores. Live updates retain page, focus, expanded sections and graph selections.
+- Validate the minimum against the history window and preserve its duration when reaction time changes. Add control, HA persistence and browser regressions for pet-like activity, grouping boundaries and Average warm-up forecasts.
+
 ## 0.8.6a1
 
 - Show forthcoming alarm warm-up on Full, Medium, and Compact cards, including the selected room or Average, wake-up target, estimated start, readiness, and pause reasons. Alarm rows open native More Info and clear when plans are canceled or expire.
