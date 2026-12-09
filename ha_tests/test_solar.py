@@ -87,6 +87,11 @@ async def test_night_weather_failure_and_light_outages_never_reduce_demand(hass)
     with patch.object(type(hass.states),'get',side_effect=lambda eid:stale if eid=='weather.test' else original_get(eid)):
         await r.solar.update(now+45)
         assert r.solar.control_feature('room')==0
+    old_lux=SimpleNamespace(state='1000',attributes={'device_class':'illuminance'},last_updated=old,last_reported=old)
+    with patch.object(type(hass.states),'get',side_effect=lambda eid:old_lux if eid=='sensor.lux' else original_get(eid)):
+        await r.solar.update(now+45)
+        assert r.solar.control_feature('room')==0
+        assert 'too old' in r.solar.rooms['room'].status
     # Demand input returns to zero immediately when the light is unavailable.
     hass.states.async_set('sensor.lux','unavailable',{'device_class':'illuminance','unit_of_measurement':'lx'})
     await r.solar.update(now+60)

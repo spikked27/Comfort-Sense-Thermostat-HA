@@ -127,13 +127,18 @@ class SolarInputs:
             configured.append(rid)
             state=r.hass.states.get(eid)
             value=None
-            if state and not state.attributes.get('restored') and state.state not in ('unknown','unavailable'):
+            stale=False
+            if (state and not state.attributes.get('restored') and state.state not in ('unknown','unavailable')
+                and (state.attributes.get('device_class')=='illuminance' or state.attributes.get('unit_of_measurement') in ('lx','lux'))):
                 try:
-                    age=now-state.last_updated.timestamp()
-                    if 0<=age<=r.config['sensor_timeout_minutes']*60:value=float(state.state)
+                    stamp=max(state.last_updated.timestamp(),getattr(state,'last_reported',state.last_updated).timestamp())
+                    age=now-stamp
+                    stale=age>min(900,r.config['sensor_timeout_minutes']*60)
+                    if 0<=age<=min(900,r.config['sensor_timeout_minutes']*60):value=float(state.state)
                 except (ValueError,TypeError,AttributeError):pass
             artificial=any(not (s:=r.hass.states.get(e)) or s.state!='off' for e in self.lights.get(rid,[]))
             self.features[rid]=self.rooms[rid].observe(now,value,elevation,azimuth,clear,artificial)
+            if stale and elevation is not None and elevation>0:self.rooms[rid].status='Light reading too old · waiting for an update'
         if configured and all(self.features[rid]>=0 for rid in configured):
             self.features[AVERAGE]=sum(self.features[rid] for rid in configured)/len(r.rooms)
 

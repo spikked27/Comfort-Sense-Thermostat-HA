@@ -6,6 +6,8 @@ choose **Solar gain**. This feature is off by default.
 1. Select an **hourly weather forecast** with cloud cover or sunny conditions.
 2. Select a **light sensor** for each room you want to include. Use illuminance
    measured in lux, positioned to see room daylight rather than lamp glare.
+   Use a regularly reporting sensor: readings older than 15 minutes receive no
+   solar credit. Reports with an unchanged value still count as fresh.
 3. Turn on **Enable solar gain**, then **Review & save**. Outdoor temperature
    must already be configured under Heating.
 
