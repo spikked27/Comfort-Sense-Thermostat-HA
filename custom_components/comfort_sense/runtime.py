@@ -2,7 +2,7 @@
 import asyncio
 from collections import deque
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import timedelta
 import logging
 import math
@@ -22,6 +22,7 @@ from .morning import MorningAlarms, ArrivalLearning
 from .memory import MAX_BIAS, MAX_AGE, recovered_bias
 from .occupancy import restore_windows, save_windows
 from .adaptation import AdaptivePID
+from .solar_runtime import SolarInputs
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,6 +91,7 @@ class Runtime:
         self.startup_pending=False
         self.pending_pid_memory=None
         self.memory_restore_status="No saved compensation"
+        self.solar=SolarInputs(self)
 
     async def start(self):
         saved = await self.store.async_load() or {}
@@ -187,6 +189,7 @@ class Runtime:
             if isinstance(members, list) and len(members) > 1 and set(members) <= {r["id"] for r in self.rooms}:
                 self.group_adaptation = AdaptivePID.restore(group.get("state", {}), now)
                 self.group_adaptation_members = tuple(sorted(members))
+        self.solar.restore(saved.get("solar",{}),now)
         intervals,self.occupancy_history,observed_at = await restore_windows(self.hass,self.rooms,saved.get("occupancy"))
         window = OCCUPANCY_WINDOWS[self.config["reaction_time"]]
         for room in self.rooms:
@@ -197,8 +200,13 @@ class Runtime:
         entities.update(s["entity_id"] for s in self.config["schedules"])
         entities.update(self.config["alarm_sensors"])
         entities.update(self.config["alarm_owners"].values())
+        if self.config['solar_enabled']:
+            self.solar.discover_lights()
+            entities.add(self.config['solar_weather_entity'])
+            for values in self.solar.lights.values():entities.update(values)
         for r in self.rooms:
             entities.update(r["temperature_sensors"] + r["occupancy_sensors"])
+            if self.config['solar_enabled'] and r.get('solar_sensor'):entities.add(r['solar_sensor'])
         self.unsubs.append(async_track_state_change_event(self.hass, list(entities - {""}), self.changed))
         self.unsubs.append(async_track_time_interval(self.hass, self.tick, timedelta(seconds=30)))
         await self.tick()
@@ -244,6 +252,8 @@ class Runtime:
         eligible = (not forced and not self.config["shadow"] and self.mode == "heat" and self.outdoor is not None
             and self.reason in ("Room control", "Away average", "Scheduled comfort", "Manual hold")
             and bool(plants) and all(p["tuning_mode"] == "auto" for p in plants) and all(models))
+        if any(self.solar.control_feature(p['id'])>.02 and not getattr(m,'solar_rate',0) for p,m in zip(plants,models)):
+            eligible=False  # do not retune heater authority around unmodelled sun
         adaptive = self.group_adaptation if key == "_group" else self.adaptation[key]
         current = (pid.kp, pid.ki, pid.kd)
         if plants and not all(models) and all(p["tuning_mode"] == "auto" for p in plants):
@@ -526,6 +536,12 @@ class Runtime:
                         self.model(AVERAGE,now) if len(valid)==len(self.rooms) and (window.source=="Average" or not occupied_candidates) else None)
                     if window.source=="Auto" and len(selection)>1 and bool(occupied_candidates):
                         model=GroupForecast([(self.model(rid,now),self.room_data[rid]["temperature"]) for rid in selection]) if all(self.model(rid,now) for rid in selection) else None
+                    if isinstance(model,GroupForecast):
+                        model=GroupForecast([(self.solar.forecast_model(rid,self.model(rid,now),now),self.room_data[rid]['temperature']) for rid in selection])
+                    elif model:
+                        solar_rid=(window.source if window.source not in ('Auto','Average') else
+                                   next(iter(selection)) if window.source=='Auto' and len(selection)==1 and bool(occupied_candidates) else AVERAGE)
+                        model=self.solar.forecast_model(solar_rid,model,now)
                     prediction=(deadline_plan(now,window.start,window.end-window.start,temperature,
                         window.target,model,self.outdoor,self.config["fallback_heat_rate"],self.config["max_preheat_minutes"]*60)
                         if temperature is not None else {"lead_seconds":0,"reachable":False,"confidence":"input unavailable","heat_needed":None,"required_duty":0})
@@ -566,6 +582,9 @@ class Runtime:
         model = self.models.get(rid)
         return model if model and now - model.fitted_at < 14*86400 else None
 
+    def solar_summary(self):
+        return self.solar.summary()
+
     async def tick(self, _now=None):
         async with self.lock:
             if self.closed:
@@ -578,6 +597,7 @@ class Runtime:
             previous_target, previous_source = self.target_temperature, self.active_source
             self.last_tick = now
             await self.refresh_schedules(now)
+            await self.solar.update(now)
             state = self.hass.states.get(self.config["heater"])
             self.actual = (state.state == "on") if state and state.state in ("on", "off") and not state.attributes.get("restored") else None
             if self.startup_pending and self.actual is False:
@@ -715,7 +735,7 @@ class Runtime:
                     self.learning_status[rid]="Early tuning expired · collecting fresh heating response"
                 self.restore_control_memory(rid,pid,[rid],row["temperature"],row["target"],now,
                     not forced and not average_control and not group_control and selected.get(rid,0)>0.01 and len(selected)==1)
-                feedforward = model.feedforward(row["target"], self.outdoor) if model and self.outdoor is not None and self.applied.get(rid) == model.fitted_at else 0
+                feedforward = model.feedforward(row["target"], self.outdoor,solar=self.solar.control_feature(rid)) if model and self.outdoor is not None and self.applied.get(rid) == model.fitted_at else 0
                 duty = pid.update(row["temperature"], row["target"], dt, feedforward,
                                   active=not forced and not average_control and not group_control and selected.get(rid,0)>0.01,
                                   constrained=self.actual is not None and self.proposed != self.actual)
@@ -758,7 +778,7 @@ class Runtime:
             average_duty = 0.0
             if average_temperature is not None:
                 self.restore_control_memory(AVERAGE,average_pid,valid,average_temperature,average_target,now,not forced and average_control)
-                feedforward = average_model.feedforward(average_target,self.outdoor) if average_model and self.outdoor is not None and self.applied.get(AVERAGE) == average_model.fitted_at and len(valid) == len(self.rooms) else 0
+                feedforward = average_model.feedforward(average_target,self.outdoor,solar=self.solar.control_feature(AVERAGE)) if average_model and self.outdoor is not None and self.applied.get(AVERAGE) == average_model.fitted_at and len(valid) == len(self.rooms) else 0
                 average_duty = average_pid.update(average_temperature,average_target,dt,feedforward,
                     active=not forced and average_control,
                     constrained=self.actual is not None and self.proposed != self.actual)
@@ -809,7 +829,7 @@ class Runtime:
                     self.group_pid.tune(*gains)
                 self.restore_control_memory("_group",self.group_pid,membership,self.current_temperature,self.target_temperature,now,not forced)
                 delay=max((self.model(rid,now).delay if self.model(rid,now) else 600 for rid in membership))
-                feedforward=sum((self.model(rid,now).feedforward(self.target_temperature,self.outdoor)
+                feedforward=sum((self.model(rid,now).feedforward(self.target_temperature,self.outdoor,solar=self.solar.control_feature(rid))
                     if self.outdoor is not None and self.model(rid,now) and self.applied.get(rid)==self.model(rid,now).fitted_at else 0)
                     for rid in membership)/len(membership)
                 group_duty=self.group_pid.update(self.current_temperature,self.target_temperature,dt,feedforward,
@@ -870,6 +890,7 @@ class Runtime:
             self.reason = reason
             # Only learn timing corrections from uninterrupted, real, learned-model control.
             arrival_eligible=(not forced and not self.config["shadow"] and bool(scheduled)
+                and not any(self.solar.control_feature(rid)>.02 for rid in valid)
                 and all(p["confidence"]=="learned" for p in scheduled)
                 and reason in ("Schedule preheat","Scheduled comfort"))
             rate=self.config["fallback_heat_rate"]
@@ -901,7 +922,7 @@ class Runtime:
                     self.training_valid[rid] = usable
                     if usable:
                         self.samples[rid].append(Sample(now,self.room_data[rid]["temperature"],
-                            self.outdoor,float(self.actual),self.segments[rid]))
+                            self.outdoor,float(self.actual),self.segments[rid],sunlight=self.solar.features.get(rid,-1)))
                 if now-self.last_save >= 300:
                     self.last_save = now
                     self.save_later()
@@ -924,7 +945,8 @@ class Runtime:
     async def fit(self, full=True):
         try:
             if self.config["shadow"]:return
-            snapshots = {rid: [s for s in data if s.controlled] for rid, data in self.samples.items()}
+            snapshots = {rid: [s if self.config['solar_enabled'] else replace(s,sunlight=-1)
+                              for s in data if s.controlled] for rid, data in self.samples.items()}
             segments=dict(self.segments)
             for rid, data in snapshots.items():
                 model,status=(await self.hass.async_add_executor_job(identify,data,self.models.get(rid))
@@ -972,6 +994,7 @@ class Runtime:
                 "manual_hold":{"temperature":self.manual_temperature,"until":self.manual_until},
                 "morning":self.morning.saved(),"arrival_corrections":self.arrivals.corrections,
                 "models": {k:v.to_dict() for k,v in self.models.items()},
+                "solar":self.solar.saved(),
                 "early_models": {k:asdict(v) for k,v in self.early_models.items()},
                 "early_gains":self.early_gains,
                 "adaptation": {rid: adaptive.saved() for rid, adaptive in self.adaptation.items()},

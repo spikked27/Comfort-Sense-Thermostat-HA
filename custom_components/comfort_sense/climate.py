@@ -67,6 +67,7 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
                 "observed_relay_on": r.actual, "rooms": r.room_data,
                 "outdoor_temperature":r.outdoor,"outdoor_temperature_unit":"°C",
                 "outdoor_compensation":r.outdoor_compensation(),
+                "solar_gain":r.solar_summary(),
                 "schedules": r.schedule_plans,"schedule_status":r.schedule_status,
                 "morning_plan":r.morning_plan,
                 "controller_temperature_unit":"°C",

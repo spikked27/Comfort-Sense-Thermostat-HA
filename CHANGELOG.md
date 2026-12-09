@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0a1
+
+- Add an opt-in Solar gain page in the Comfort Sense sidebar console: one enable switch per thermostat, an hourly weather source, and optional illuminance sensors for configured rooms. Disabling retains selections. Sensor pickers filter by domain and illuminance class/lux units; server-side validation rejects incompatible inputs.
+- Require astronomical daylight, a sunny hourly forecast/current weather, and a measured increase over each room's night light baseline. Lights assigned to the illuminance sensor's HA area pause uncertain daytime observations. Missing or stale inputs receive no solar credit.
+- Identify solar contribution jointly with heater strength, outdoor heat loss and internal gains; require independent day/night validation and improvement over a model without sunlight. Use a lower confidence bound and avoid extrapolating beyond observed light levels. Continue ordinary thermal learning for rooms without a measurable solar benefit.
+- Apply validated solar gain to maintenance feedforward and time-resolved schedule/alarm forecasts, including Average and occupancy groups. Do not reduce overnight/pre-sunrise heating speculatively: current room daylight must first be confirmed. Sunset/future cloud intervals receive no incoming solar heat. Existing PID, temperature protection and minimum run/off timing remain in charge.
+- Preserve heat-loss/PID learning and user intent when solar settings change; invalidate only the affected room's light calibration and Average calibration. The GUI distinguishes saved learning status from unsaved edits, preserves input focus and open details through live updates, and shows estimated gain in the user's temperature unit per hour.
+
 ## 0.8.8a1
 
 - Render a single selected thermostat as an individual Home Assistant card, with its own boundary, Comfort Sense branding, Controls/History navigation and native Sections sizing. Full, Medium and Compact remain available; existing combined dashboards remain compatible.

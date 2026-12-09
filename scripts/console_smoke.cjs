@@ -23,6 +23,8 @@ const assert = require("node:assert/strict");
     heater: "switch.heat",
     shadow: true,
     outdoor_sensor: "sensor.outside",
+    solar_enabled: false,
+    solar_weather_entity: "",
     home_sensor: "",
     comfort_temperature: 70,
     sleep_temperature: 65,
@@ -80,6 +82,8 @@ const assert = require("node:assert/strict");
     ],
   };
   const entities = [
+    ["weather.home", "Hourly home forecast", "sunny", "", ""],
+    ["sensor.room_light", "Room daylight", "1300", "lx", "illuminance"],
     ["switch.heat", "Upstairs heater", "unavailable", "", ""],
     ["sensor.bedroom", "Bedroom temperature", "69.1", "°F", "temperature"],
     ["sensor.living", "Living Room temperature", "66.7", "°F", "temperature"],
@@ -481,6 +485,33 @@ const assert = require("node:assert/strict");
     await page.screenshot({path:path.join(output,'morning-average-mobile.png'),fullPage:true});
   }
   assert.deepEqual(errors, []);
+  await page.getByRole('tab',{name:'Solar gain',exact:true}).click();
+  const daylight=page.locator('sense-entity-picker').filter({has:page.getByRole('combobox',{name:'Light sensor · Bedroom',exact:true})});
+  await daylight.getByRole('combobox').fill('sensor.');
+  assert.equal(await daylight.getByRole('option').filter({hasText:'Room daylight'}).count(),1);
+  assert.equal(await daylight.getByRole('option').filter({hasText:'Furnace power'}).count(),0);
+  await daylight.getByRole('option').filter({hasText:'Room daylight'}).click();
+  const weather=page.locator('sense-entity-picker').filter({has:page.getByRole('combobox',{name:'Hourly weather forecast',exact:true})});
+  await weather.getByRole('combobox').fill('Hourly');
+  await weather.getByRole('option').filter({hasText:'Hourly home forecast'}).click();
+  await page.getByRole('switch',{name:'Enable solar gain',exact:true}).check();
+  assert.equal(await page.locator('comfort-sense-panel').evaluate(el=>el.draft.solar_enabled),true);
+  await page.getByRole('switch',{name:'Enable solar gain',exact:true}).uncheck();
+  assert.equal(await page.locator('comfort-sense-panel').evaluate(el=>el.draft.rooms.find(r=>r.id==='bedroom').solar_sensor),'sensor.room_light');
+  assert.equal(await page.locator('comfort-sense-panel').evaluate(el=>el.draft.solar_weather_entity),'weather.home');
+  await page.getByText('How sunlight is credited',{exact:true}).click();
+  const pickerNode=await page.locator('comfort-sense-panel').evaluate(el=>{window.solarPicker=el.shadowRoot.querySelector('sense-entity-picker');return true;});
+  await page.locator('comfort-sense-panel').evaluate(async el=>{await el.load(true);});
+  assert.equal(await page.locator('details[data-disclosure="solar-learning"]').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('comfort-sense-panel').evaluate(el=>window.solarPicker===el.shadowRoot.querySelector('sense-entity-picker')),true);
+  if(output){
+    await page.setViewportSize({width:1440,height:1400});await page.screenshot({path:path.join(output,'solar-desktop.png'),fullPage:true});
+    await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(output,'solar-mobile.png'),fullPage:true});
+  }
+  assert.deepEqual(errors,[]);
+  await page.locator('comfort-sense-panel').evaluate(el=>{delete el.entry.config.solar_enabled;el.render();});
+  assert.equal(await page.getByRole('heading',{name:'Restart Home Assistant to activate Solar gain',exact:true}).count(),1);
+  assert.equal(await page.getByRole('switch',{name:'Enable solar gain',exact:true}).count(),0);
   console.log(
     "Console browser checks passed: live/poll refresh state, focus and scroll; settings edits, stable room IDs and thermostat isolation; entity filters, Fahrenheit payload, schedule draft, active-control review, mobile layout and logo.",
   );

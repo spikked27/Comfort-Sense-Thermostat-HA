@@ -136,6 +136,10 @@ class GroupForecast:
     def duty_to_target(self,temperature,target,outdoor,seconds):
         return max(model.duty_to_target(measured,target,outdoor,seconds) for model,measured in self.rooms)
 
+    def lead_to_deadline(self,temperature,target,outdoor,seconds):
+        return max(model.lead_to_deadline(measured,target,outdoor,seconds) if hasattr(model,'lead_to_deadline')
+                   else model.time_to_target(measured,target,outdoor) for model,measured in self.rooms)
+
 
 @dataclass
 class PID:
@@ -268,7 +272,8 @@ def deadline_plan(now, deadline, duration, temperature, target, model=None,
     lead = ((target - temperature) / fallback_rate) * 3600 + 1800 if heat_needed else 0
     confidence = "fallback"
     if model is not None and outdoor is not None:
-        lead = model.time_to_target(temperature, target, outdoor)
+        lead = (model.lead_to_deadline(temperature,target,outdoor,max(0,deadline-now)) if hasattr(model,'lead_to_deadline')
+                else model.time_to_target(temperature, target, outdoor))
         confidence = "learned"
     reachable = math.isfinite(lead) and lead <= maximum
     lead = min(maximum, lead * 1.15)  # conservative allowance; bounded energy budget

@@ -4,6 +4,7 @@ AVERAGE = "_average"
 OCCUPANCY_WINDOWS = {"fast": 600, "medium": 1800, "slow": 3600}
 PLATFORMS = ["climate", "sensor", "number", "select"]
 DEFAULTS = {
+    "solar_enabled": False, "solar_weather_entity": "",
     "name": "ComfortSense", "shadow": True, "outdoor_sensor": "",
     "home_sensor": "", "away_temperature": 18.0, "boost_temperature": 22.0,
     "comfort_temperature": 21.0, "reaction_time": "medium",
