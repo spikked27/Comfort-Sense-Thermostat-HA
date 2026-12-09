@@ -103,4 +103,9 @@ class DaylightTests(unittest.TestCase):
         self.assertEqual(list(room.night),[])
         self.assertEqual(list(room.profile),[])
 
+    def test_unknown_light_periods_are_never_bridged_as_observed_sunlight(self):
+        samples=[replace(s,sunlight=-1) if int(s.time)%900==0 else s for s in self.physics()]
+        model,_=learning.identify(samples)
+        self.assertIsNone(model)
+
 if __name__=='__main__':unittest.main()

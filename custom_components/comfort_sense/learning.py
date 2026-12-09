@@ -206,11 +206,12 @@ def identify_early(samples):
 def identify(samples, previous=None):
     """Return accepted candidate and human-readable status. At least 48h required."""
     data = sorted(samples, key=lambda s: s.time)
-    if any(s.sunlight>=0 for s in data):
+    measured_light=[s for s in data if s.sunlight>=0]
+    if measured_light:
         # Split the measured-light era, not old temperature-only history.
         # Otherwise a long existing buffer could postpone solar training until
         # all new observations move out of its final quarter.
-        data=[s for s in data if s.sunlight>=0]
+        data=[s for s in data if s.time>=measured_light[0].time]
     if len(data) < 400 or data[-1].time - data[0].time < 48 * 3600:
         return None, "Collecting: need at least 48 hours and 400 valid samples"
     # Distinct on/off transitions, not just hours of unchanged relay state.
@@ -222,7 +223,8 @@ def identify(samples, previous=None):
     for sample in data[1:]:
         if sample.time - coarse[-1].time >= 300:
             coarse.append(sample)
-    split = data[int(len(data) * 0.75)].time
+    split_data=measured_light or data
+    split = split_data[int(len(split_data) * 0.75)].time
     solar_available=any(s.sunlight>=0 for s in data)
     use_solar=sum(s.sunlight>.02 for s in data)>=120
     best = None
