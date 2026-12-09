@@ -28,6 +28,11 @@ def validate(config):
     if config["pwm_seconds"] < config["min_on_seconds"] + config["min_off_seconds"]:
         raise ValueError("PWM must cover minimum on and off periods")
     rooms = config.get("rooms", [])
+    if not isinstance(config["solar_enabled"],bool):
+        raise ValueError("Choose whether solar gain is enabled")
+    weather=config["solar_weather_entity"]
+    if not isinstance(weather,str) or weather and not weather.startswith("weather."):
+        raise ValueError("Select a weather entity for solar gain")
     if config["reaction_time"] not in ("fast","medium","slow"):
         raise ValueError("Choose Fast, Medium or Slow occupancy reaction")
     if config["minimum_occupancy_minutes"] > OCCUPANCY_WINDOWS[config["reaction_time"]]/60:
@@ -38,6 +43,9 @@ def validate(config):
         raise ValueError("Configure 1 to 20 rooms")
     ids, names = set(), set()
     for room in rooms:
+        room.setdefault("solar_sensor", "")
+        if not isinstance(room["solar_sensor"],str) or room["solar_sensor"] and not room["solar_sensor"].startswith("sensor."):
+            raise ValueError("Select a room illuminance sensor")
         room.setdefault("tuning_mode", "auto")
         for key, default, high in [("kp", 0.2, 2), ("ki", 0.000035, 0.001), ("kd", 0.0, 3600)]:
             room.setdefault(key, default)
@@ -52,6 +60,8 @@ def validate(config):
         if not room.get("temperature_sensors"):
             raise ValueError("Every room needs a temperature sensor")
     schedule_ids=set()
+    if config["solar_enabled"] and (not weather or not config["outdoor_sensor"] or not any(r["solar_sensor"] for r in rooms)):
+        raise ValueError("Solar gain needs a weather source, outdoor temperature and at least one room light sensor")
     try:
         start=time.fromisoformat(config["alarm_window_start"])
         end=time.fromisoformat(config["alarm_window_end"])

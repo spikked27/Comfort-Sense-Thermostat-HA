@@ -50,6 +50,7 @@ You can also pin a room or use the whole-home average.
 | **PID memory and diagnostics** | Keep maintenance compensation on target increases; safely recover it after brief restarts. Download P/I/D diagnostics without extra controls. |
 | **Learning for slow heat** | Learns from ordinary heating, rather than forcing a rapid on/off autotune experiment. |
 | **Outdoor temperature** | Helps estimate heat loss and how early a room needs to start warming. |
+| **Optional solar gain** | Configure room light sensors and an hourly weather source in the sidebar GUI. Learn validated daylight heat contributions without speculative pre-dawn reductions. |
 | **Morning comfort** | Use weekly blocks or phone alarms as arrival times; learned models estimate warm-up lead. |
 | **Away, Sleep and Boost** | Use a lower away target, focus on a sleeping room, or apply a temporary boost. |
 | **Try it alongside your thermostat** | Shadow mode calculates demand without commanding your heater. Thermal identification pauses without zone heat feedback. |
@@ -126,6 +127,7 @@ Morning comfort can also follow the earliest next alarm from selected phones, wi
 
 - [Getting started](docs/GETTING_STARTED.md) — installation, first room and commissioning.
 - [Visual console](docs/CONSOLE.md) — room setup, entity selection and live input health.
+- [Solar gain](docs/SOLAR.md) — optional room light sensors, daylight learning and forecast timing.
 - [User guide](docs/USER_GUIDE.md) — controls, schedules, tuning and common questions.
 - [Migration](docs/MIGRATION.md) — replace Smart Thermostat and room templates.
 - [Control design](docs/CONTROL.md) — PID units, thermal models and learning quality gates.

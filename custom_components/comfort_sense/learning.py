@@ -45,6 +45,7 @@ class Sample:
     heat: float
     segment: int = 0
     controlled: bool = True
+    sunlight: float = -1.0  # kLux above the room's night baseline; -1 = unknown
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,9 @@ class ThermalModel:
     improvement: float
     fitted_at: float
     samples: int
+    solar_rate: float = 0.0  # independently validated C/hour per observed kLux
+    solar_improvement: float = 0.0
+    solar_max: float = 0.0  # do not extrapolate beyond validated light levels
 
     def to_dict(self):
         return asdict(self)
@@ -64,8 +68,8 @@ class ThermalModel:
     def gains(self, pwm_seconds=1200):
         return pi_gains(self.heat_rate, self.delay, pwm_seconds, 3600 / self.loss_rate)
 
-    def feedforward(self, target, outdoor):
-        return max(0, min(1, (self.loss_rate * (target - outdoor) - self.bias) / self.heat_rate))
+    def feedforward(self, target, outdoor, solar=0):
+        return max(0, min(1, (self.loss_rate * (target - outdoor) - self.bias - self.solar_rate*max(0,min(solar,self.solar_max))) / self.heat_rate))
 
     def time_to_target(self, temperature, target, outdoor):
         if temperature >= target:
@@ -78,8 +82,8 @@ class ThermalModel:
         return self.delay + 3600 / self.loss_rate * math.log(
             (equilibrium - temperature) / (equilibrium - target))
 
-    def forecast(self, temperature, outdoor, duty, seconds):
-        equilibrium = outdoor + (self.heat_rate * duty + self.bias) / self.loss_rate
+    def forecast(self, temperature, outdoor, duty, seconds, solar=0):
+        equilibrium = outdoor + (self.heat_rate * duty + self.bias + self.solar_rate*max(0,min(solar,self.solar_max))) / self.loss_rate
         return equilibrium + (temperature - equilibrium) * math.exp(-self.loss_rate * seconds / 3600)
 
     def duty_to_target(self,temperature,target,outdoor,seconds):
@@ -112,8 +116,9 @@ def solve(matrix, vector):
 
 
 def fit_rows(rows):
-    matrix = [[sum(x[i] * x[j] for x, _ in rows) for j in range(3)] for i in range(3)]
-    vector = [sum(x[i] * y for x, y in rows) for i in range(3)]
+    size=len(rows[0][0])
+    matrix = [[sum(x[i] * x[j] for x, _ in rows) for j in range(size)] for i in range(size)]
+    vector = [sum(x[i] * y for x, y in rows) for i in range(size)]
     return solve(matrix, vector)
 
 
@@ -129,7 +134,8 @@ def identify_early(samples):
     several hours can independently identify outdoor loss and internal gains.
     No outdoor feedforward or deadline prediction is enabled by this estimate.
     """
-    data = sorted(samples, key=lambda s: s.time)
+    # Early PI estimates must not mistake confirmed solar warming for relay heat.
+    data = sorted((s for s in samples if s.sunlight <= 0), key=lambda s: s.time)
     if data:
         data = [s for s in data if s.time >= data[-1].time - 86400]
     if len(data) < 400 or data[-1].time - data[0].time < 6 * 3600:
@@ -200,6 +206,11 @@ def identify_early(samples):
 def identify(samples, previous=None):
     """Return accepted candidate and human-readable status. At least 48h required."""
     data = sorted(samples, key=lambda s: s.time)
+    if any(s.sunlight>=0 for s in data):
+        # Split the measured-light era, not old temperature-only history.
+        # Otherwise a long existing buffer could postpone solar training until
+        # all new observations move out of its final quarter.
+        data=[s for s in data if s.sunlight>=0]
     if len(data) < 400 or data[-1].time - data[0].time < 48 * 3600:
         return None, "Collecting: need at least 48 hours and 400 valid samples"
     # Distinct on/off transitions, not just hours of unchanged relay state.
@@ -212,6 +223,8 @@ def identify(samples, previous=None):
         if sample.time - coarse[-1].time >= 300:
             coarse.append(sample)
     split = data[int(len(data) * 0.75)].time
+    solar_available=any(s.sunlight>=0 for s in data)
+    use_solar=sum(s.sunlight>.02 for s in data)>=120
     best = None
     for delay in range(0, 10801, 300):
         train, holdout = [], []
@@ -232,6 +245,8 @@ def identify(samples, previous=None):
                 continue
             if any(data[j].segment != a.segment for j in range(first,current_last+1)):
                 continue
+            if solar_available and any(data[j].sunlight<0 for j in range(current_first,current_last+1)):
+                continue  # do not interpret unavailable light/forecast as darkness
             if a.time < split <= z.time:
                 continue  # no feature windows overlapping the chronological split
             total = 0.0
@@ -242,7 +257,12 @@ def identify(samples, previous=None):
             slope = (z.temperature - a.temperature) * 3600 / dt
             if abs(slope) > 6:  # windows, moved sensors, discontinuities
                 continue
-            row = ([heat, -((a.temperature+z.temperature)/2 - (a.outdoor+z.outdoor)/2), 1.0], slope)
+            light=sum(max(0,min(z.time,times[j+1] if j+1<len(times) else z.time)-max(a.time,times[j]))*max(0,data[j].sunlight)
+                      for j in range(current_first,current_last+1))/dt if solar_available else 0
+            if not use_solar and light>.02:
+                continue
+            features=[heat, -((a.temperature+z.temperature)/2 - (a.outdoor+z.outdoor)/2), 1.0]
+            row = (features+([light] if use_solar else []), slope)
             (train if z.time < split else holdout).append(row)
         if len(train) < 250 or len(holdout) < 100:
             continue
@@ -250,8 +270,10 @@ def identify(samples, previous=None):
             coefficients = fit_rows(train)
         except ValueError:
             continue
-        h, c, b = coefficients
+        h, c, b = coefficients[:3]
         if not (0.05 <= h <= 10 and 0.002 <= c <= 0.5 and abs(b) <= 2):
+            continue
+        if use_solar and not -.1 <= coefficients[3] <= 10:
             continue
         score = mse(train, coefficients)
         if best is None or score < best[0]:
@@ -259,6 +281,32 @@ def identify(samples, previous=None):
     if best is None:
         return None, "Rejected: insufficient excitation or implausible thermal model"
     _, coefficients, delay, train, holdout = best
+    solar_improvement=0.0
+    if use_solar:
+        # Sunlight must improve untouched predictions beyond a re-fitted model
+        # without it. Require both dark and sunny holdout observations.
+        if any(sum((x[3]>.02)==day for x,_ in rows)<(12 if rows is train else 6)
+               for rows in (train,holdout) for day in (False,True)):
+            return None,"Solar learning: waiting for independent day and night observations"
+        try:
+            no_solar=fit_rows([(x[:3],y) for x,y in train])
+            baseline_error=mse([(x[:3],y) for x,y in holdout],no_solar)
+            matrix=[[sum(x[i]*x[j] for x,_ in train) for j in range(4)] for i in range(4)]
+            uncertainty=math.sqrt(max(0,3*mse(train,coefficients)*solve(matrix,[0,0,0,1])[3]))
+        except ValueError:
+            return None,"Solar learning: sunlight cannot yet be separated from heating"
+        coefficients[3]=max(0,coefficients[3]-2*uncertainty)
+        solar_improvement=1-mse(holdout,coefficients)/max(1e-9,baseline_error)
+        if coefficients[3]<=0 or solar_improvement<.1:
+            if math.sqrt(baseline_error)>.35:
+                return None,"Solar learning: held-out sunlight benefit is not reliable yet"
+            # A room can receive daylight without measurable solar heat. Keep
+            # validated ordinary thermal learning available for that room.
+            coefficients=no_solar
+            train=[(x[:3],y) for x,y in train];holdout=[(x[:3],y) for x,y in holdout]
+            use_solar=False;solar_improvement=0.0
+    if not (0.05<=coefficients[0]<=10 and 0.002<=coefficients[1]<=.5 and abs(coefficients[2])<=2):
+        return None,"Rejected: implausible thermal model"
     baseline = sum(y for _, y in train) / len(train)
     baseline_mse = sum((y-baseline)**2 for _, y in holdout) / len(holdout)
     error = mse(holdout, coefficients)
@@ -267,8 +315,10 @@ def identify(samples, previous=None):
     heat = [x[0] for x, _ in holdout]
     if max(heat) - min(heat) < 0.5 or improvement < 0.25 or math.sqrt(error) > 0.6:
         return None, "Rejected: held-out prediction did not meet quality gates"
-    candidate = ThermalModel(*coefficients, float(delay), math.sqrt(error), improvement,
-                             data[-1].time, len(train)+len(holdout))
-    if previous is not None and mse(holdout, [previous.heat_rate, previous.loss_rate, previous.bias]) < error * 0.95 and previous.delay == candidate.delay:
+    candidate = ThermalModel(*coefficients[:3], float(delay), math.sqrt(error), improvement,
+                             data[-1].time, len(train)+len(holdout), coefficients[3] if use_solar else 0,solar_improvement,
+                             max(x[3] for x,_ in train) if use_solar else 0)
+    old_coefficients=([previous.heat_rate,previous.loss_rate,previous.bias]+([previous.solar_rate] if use_solar else [])) if previous else []
+    if previous is not None and mse(holdout, old_coefficients) < error * 0.95 and previous.delay == candidate.delay:
         return None, "Retained: current model predicts held-out data better"
     return candidate, "Validated passive model; PI recommendation available"

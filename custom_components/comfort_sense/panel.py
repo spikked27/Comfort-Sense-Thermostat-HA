@@ -45,7 +45,9 @@ def entity_fields(config):
     yield config["heater"],"switch"
     if config["outdoor_sensor"]:yield config["outdoor_sensor"],"temperature"
     if config["home_sensor"]:yield config["home_sensor"],"presence"
+    if config["solar_weather_entity"]:yield config["solar_weather_entity"],"weather"
     for room in config["rooms"]:
+        if room["solar_sensor"]:yield room["solar_sensor"],"illuminance"
         for eid in room["temperature_sensors"]:yield eid,"temperature"
         for eid in room.get("occupancy_sensors",[]):yield eid,"binary_sensor"
     for eid in config["alarm_sensors"]:yield eid,"timestamp"
@@ -83,7 +85,7 @@ def checked_config(hass,entry,shown,unit,acknowledge=False):
     registry=er.async_get(hass)
     for eid,kind in entity_fields(candidate):
         domain=eid.split(".",1)[0]
-        domains={"sensor"} if kind in ("temperature","timestamp") else {"binary_sensor","person","device_tracker","zone"} if kind=="presence" else {kind}
+        domains={"sensor"} if kind in ("temperature","timestamp","illuminance") else {"binary_sensor","person","device_tracker","zone"} if kind=="presence" else {kind}
         if domain not in domains:raise ValueError(f"Invalid {kind} entity: {eid}")
         registered=registry.async_get(eid)
         if registered and registered.platform==DOMAIN and kind=="temperature":
@@ -96,6 +98,8 @@ def checked_config(hass,entry,shown,unit,acknowledge=False):
             raise ValueError(f"Select a temperature sensor: {eid}")
         if kind=="timestamp" and attrs.get("device_class")!="timestamp":
             raise ValueError(f"Select a next-alarm timestamp sensor: {eid}")
+        if kind=="illuminance" and attrs.get("device_class")!="illuminance" and attrs.get("unit_of_measurement") not in ("lx","lux"):
+            raise ValueError(f"Select an illuminance sensor measured in lux: {eid}")
     if not candidate["shadow"] and (old["shadow"] or old["heater"]!=candidate["heater"]):
         state=hass.states.get(candidate["heater"])
         if not state or state.state not in ("on","off") or state.attributes.get("restored"):
@@ -150,10 +154,11 @@ def snapshot(hass):
                 "outdoor_compensation":runtime.outdoor_compensation() if runtime else {},
                 "proposed":runtime.proposed if runtime else False,"morning":runtime.morning.status if runtime else "Not loaded",
                 "plans":deepcopy(runtime.schedule_plans) if runtime else [],"morning_plan":deepcopy(runtime.morning_plan) if runtime else None,
+                "solar":runtime.solar_summary() if runtime else {"enabled":config["solar_enabled"],"status":"Not loaded"},
                 "average_learning":runtime.learning_status.get("_average","Waiting for observations") if runtime else "Not loaded"}})
     catalog=[]
     for state in hass.states.async_all():
-        if state.domain not in ("sensor","binary_sensor","person","device_tracker","zone","schedule","switch"):continue
+        if state.domain not in ("sensor","binary_sensor","person","device_tracker","zone","schedule","switch","weather"):continue
         entity=registry.async_get(state.entity_id)
         if entity and entity.platform==DOMAIN:continue
         catalog.append({"entity_id":state.entity_id,"name":state.name,"state":state.state,
