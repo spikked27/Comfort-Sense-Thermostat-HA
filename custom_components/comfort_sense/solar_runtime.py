@@ -112,7 +112,13 @@ class SolarInputs:
         elevation,azimuth=self.position(now)
         current=self.forecast_item(now,now)
         weather=r.hass.states.get(r.config['solar_weather_entity'])
-        clear=bool(current and weather and weather.state not in ('unknown','unavailable') and sunny(current)
+        fresh=False
+        if weather and not weather.attributes.get('restored'):
+            try:
+                stamp=max(weather.last_updated.timestamp(),getattr(weather,'last_reported',weather.last_updated).timestamp())
+                fresh=0<=now-stamp<=7200
+            except (AttributeError,TypeError,ValueError):pass
+        clear=bool(current and fresh and weather and weather.state not in ('unknown','unavailable') and sunny(current)
                    and sunny({'condition':weather.state,**dict(weather.attributes)}))
         configured=[]
         for room in r.rooms:

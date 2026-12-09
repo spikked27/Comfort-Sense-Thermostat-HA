@@ -509,6 +509,9 @@ const assert = require("node:assert/strict");
     await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(output,'solar-mobile.png'),fullPage:true});
   }
   assert.deepEqual(errors,[]);
+  await page.locator('comfort-sense-panel').evaluate(el=>{delete el.entry.config.solar_enabled;el.render();});
+  assert.equal(await page.getByRole('heading',{name:'Restart Home Assistant to activate Solar gain',exact:true}).count(),1);
+  assert.equal(await page.getByRole('switch',{name:'Enable solar gain',exact:true}).count(),0);
   console.log(
     "Console browser checks passed: live/poll refresh state, focus and scroll; settings edits, stable room IDs and thermostat isolation; entity filters, Fahrenheit payload, schedule draft, active-control review, mobile layout and logo.",
   );

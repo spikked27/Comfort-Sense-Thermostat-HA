@@ -612,6 +612,7 @@ class ComfortSensePanel extends HTMLElement {
     return `<label class="toggle"><span><strong>${label}</strong>${hint ? `<span class="hint">${hint}</span>` : ""}</span><input type="checkbox" role="switch" aria-label="${label}" data-field="${path}" ${this.value(path) ? "checked" : ""}></label>`;
   }
   solar() {
+    if(!Object.hasOwn(this.entry.config,'solar_enabled'))return this.heading('Solar gain','The installed update is ready.')+'<section class="card"><h2>Restart Home Assistant to activate Solar gain</h2><p>The new learning engine must load before these settings can be saved.</p></section>';
     const configured=this.draft.rooms.filter(r=>r.solar_sensor).length;
     return this.heading('Solar gain','Learn how daylight warms each room.')+
       `<section class="card"><div class="cardhead"><h2>Sunlight compensation</h2>${this.pill(this.draft.solar_enabled?'Enabled':'Off',this.draft.solar_enabled?'good':'')}</div>${this.toggle('Enable solar gain','solar_enabled','For this thermostat. Validated sunlight reduces baseline heat demand; PID and room protection continue.')}<p class="state-note">Off retains your sensor selections and stops solar adjustments.</p><div class="notice" data-solar-draft ${this.dirty?'':'hidden'}><strong>Unsaved changes</strong><span>Learning still uses your saved settings.</span></div></section>`+

@@ -1,5 +1,8 @@
 """Solar GUI validation, saved settings and conservative HA input handling."""
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.util import dt as dt_util
@@ -78,6 +81,12 @@ async def test_night_weather_failure_and_light_outages_never_reduce_demand(hass)
     r.solar.position=lambda t:(20,150)
     await r.solar.update(now+30)
     assert r.solar.control_feature('room')==1
+    original_get=hass.states.get
+    old=dt_util.utc_from_timestamp(now)-timedelta(hours=3)
+    stale=SimpleNamespace(state='sunny',attributes={'cloud_coverage':0},last_updated=old,last_reported=old)
+    with patch.object(type(hass.states),'get',side_effect=lambda eid:stale if eid=='weather.test' else original_get(eid)):
+        await r.solar.update(now+45)
+        assert r.solar.control_feature('room')==0
     # Demand input returns to zero immediately when the light is unavailable.
     hass.states.async_set('sensor.lux','unavailable',{'device_class':'illuminance','unit_of_measurement':'lx'})
     await r.solar.update(now+60)
@@ -116,3 +125,12 @@ async def test_forecasts_require_today_daylight_confirmation(hass):
     assert r.solar.prediction('room',now+900,now)==1
     assert r.solar.prediction('room',now+1800,now)==0
     assert r.solar.forecast_model('room',model,now) is not model
+
+
+async def test_real_sun_position_uses_ha_location_and_utc_times(hass):
+    entry=await setup(hass);r=hass.data[DOMAIN][entry.entry_id]
+    hass.config.latitude=0;hass.config.longitude=0
+    before=datetime(2026,12,9,5,tzinfo=timezone.utc).timestamp()
+    after=datetime(2026,12,9,9,tzinfo=timezone.utc).timestamp()
+    assert r.solar.position(before)[0]<0
+    assert r.solar.position(after)[0]>0
