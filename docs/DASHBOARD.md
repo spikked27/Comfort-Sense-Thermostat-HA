@@ -15,6 +15,12 @@ The existing Comfort Sense logo and OLED-friendly black background are included.
    size later. Leave **Thermostats** empty to include every Comfort Sense zone, or
    select particular thermostats.
 
+Select **one thermostat** for an individual card with its own border, branding,
+Controls/History navigation and native Sections sizing. Add another card for a
+second heating zone. Controls fit the card's width, including fractional targets;
+no card-mod font overrides are needed. Leaving the selection empty retains the
+combined view of all configured thermostats.
+
 Room names, sensor assignments, occupancy, available room choices, and zone names
 come from the integration. Adding, renaming, or removing a room updates the card
 and its history legends. An unavailable sensor retains its place and shows

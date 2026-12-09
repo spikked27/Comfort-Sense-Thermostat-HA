@@ -24,6 +24,7 @@
     , '.zone{container-type:inline-size}@media(max-width:650px){.tablet .top{flex-wrap:wrap;row-gap:10px}.tablet .identity{flex:1 1 100%}}@container(max-width:365px){:host .zone .temperatures{grid-template-columns:minmax(0,1fr) 164px;gap:8px}:host .zone .reading{font-size:48px}:host .zone .target{gap:2px}:host .zone .target button{width:30px}:host .zone .target .target-value{font-size:28px!important;min-width:76px}:host .zone .target-box{padding:9px 4px}}@container(max-width:280px){:host .zone .temperatures{grid-template-columns:minmax(0,1fr) 150px}:host .zone .reading{font-size:43px}:host .zone .target button{width:28px}:host .zone .target .target-value{font-size:27px!important;min-width:72px}}'
     , '.zone button.alarm-preview{display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;margin-top:12px;border:1px solid #29413e;border-radius:12px;background:#101d1b;color:#b8dbd5;text-align:left;min-height:49px}.alarm-preview ha-icon{--mdc-icon-size:18px;flex:none}.alarm-preview span{min-width:0}.alarm-preview strong,.alarm-preview small{display:block}.alarm-preview strong{font-size:12px;font-weight:500}.alarm-preview small{font-size:10px;line-height:1.5;color:#96b5b0;overflow-wrap:anywhere}.zone .alarm-preview.active{border-color:#478c7d}.zone .alarm-preview.paused{background:#1c1813;border-color:#50402d;color:#e0c39a}.alarm-preview.paused small{color:#baa587}.summary .zone button.alarm-preview{padding:8px 10px;margin-top:10px}.summary .alarm-preview small{font-size:10px}'
     , '.zone button.occupancy-setting{display:block;width:100%;min-height:28px;margin-top:10px;padding:0;text-align:right;color:#9aadaf;font-size:10px}.summary .zone button.occupancy-setting{display:none}.room.below-minimum .room-score{opacity:.55}'
+    , ':host{container-type:inline-size}.temperatures{grid-template-columns:minmax(0,1fr) minmax(184px,.9fr)}.target{display:grid;grid-template-columns:36px minmax(72px,1fr) 36px;gap:4px}.target button{width:36px;height:44px}.target .target-value{width:100%!important;min-width:0;font-size:32px!important;letter-spacing:-.8px}.target-box{min-width:0;padding:10px}.zone-title{min-width:0;font-size:clamp(16px,3.8cqi,20px);text-align:left}.zone-title span{overflow-wrap:anywhere}.zone .status{flex:none;white-space:nowrap}.zone-head{gap:8px}.single{border:1px solid var(--cs-edge);border-radius:22px;overflow:hidden}.single .wrap{max-width:none;padding:18px}.single .top,.single .footer,.single .zone-tabs{display:none!important}.single .zones,.single .history-zones{grid-template-columns:minmax(0,1fr)}.single .zone,.single .history-card{padding:0;border:0;background:transparent}.single .navigation{margin:16px 0 0;gap:8px;flex-wrap:wrap}.single .tabs{flex:1}.single .tabs button{flex:1;padding:7px 12px}.single .range{margin-left:auto}.single .zone-title img{width:26px;height:26px;flex:none}.single .history-card h2{font-size:18px}.single.summary .navigation{display:none}.single.wall .zone{border-radius:0}.single .zone-title{flex:1}.single .zone-head .power{width:40px;height:40px;flex:none}.single .chart-block{margin-top:16px}.single .room{min-height:36px}.single .occupancy-setting{text-align:left}.single .target-box{background:#101416}.single .zone .reading{font-size:clamp(48px,12cqi,68px)}@container(max-width:360px){.temperatures{grid-template-columns:1fr;gap:10px}.temperatures>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.temperatures .eyebrow{display:none}.zone .following{max-width:145px;min-height:24px;margin:0}.target-box{width:100%}.target{grid-template-columns:44px minmax(72px,1fr) 44px}.target button{width:44px}.presets{gap:4px}.presets button ha-icon{display:none}.source-demand{gap:10px}.single .wrap{padding:14px}.zone .room{grid-template-columns:minmax(70px,1fr) 52px 68px;gap:6px}.single .navigation{margin-top:12px}}'
   ].join('\n');
 
   const layouts = {full:'tablet',medium:'wall',compact:'summary'};
@@ -44,7 +45,7 @@
       const selected=config.entities||(config.entity?[config.entity]:config.zones?.map(z=>z.entity));
       if(selected&&(!Array.isArray(selected)||selected.some(id=>!/^climate\.[a-z0-9_]+$/.test(id))))throw new Error('Select Comfort Sense thermostats');
       this._options={...config,layout};
-      this._config={...config,cooling:(config.cooling||[]).map(a=>typeof a==='string'?{entity:a,name:a}:a),layout,variant:layouts[layout],title:config.title||'Comfort Sense',zones:(config.zones||[]).map(z=>({...z}))};
+      this._config={...config,single:selected?.length===1,cooling:(config.cooling||[]).map(a=>typeof a==='string'?{entity:a,name:a}:a),layout,variant:layouts[layout],title:config.title||'Comfort Sense',zones:(config.zones||[]).map(z=>({...z}))};
       this._roomCatalog=new Map();this._syncRooms(false);
       this._restoreView();
       this._history={};this._historyLast=0;this._historyRange=0;this._lastRefs=[];
@@ -123,6 +124,7 @@
       if(selector)this._query(selector)?.focus({preventScroll:true});
     }
     getCardSize() { return this._config?.variant==='summary'?4:this._config?.variant==='wall'?9:12; }
+    getGridOptions() { return {columns:12,rows:'auto',min_columns:6}; }
     connectedCallback() {
       clearInterval(this._catalogPoll);this._catalogPoll=setInterval(()=>this._loadCatalog(),30000);this._queueCatalog();
       this._clock=setInterval(()=>this._update(true),60000);
@@ -266,7 +268,7 @@
     _build() {
       if (!this._config) return;
       const c=this._config;
-      this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card class="'+esc(c.variant)+'"><div class="wrap">'+
+      this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card class="'+esc(c.variant)+(c.single?' single':'')+'"><div class="wrap">'+
         '<header class="top"><div class="identity"><img src="/comfort_sense_static/icon.png" alt="Comfort Sense"><h1>'+esc(c.title)+'</h1></div><div class="metrics"><button class="metric info" data-global-more="outdoor">'+icon('thermometer')+'<span><small>Outside </small><b data-outdoor>—</b></span></button><button class="metric power-metric info" data-global-more="furnace" data-furnace-chip>'+icon('fire')+'<span><small>Furnace </small><b data-furnace>Idle</b></span></button><button class="metric runtime-metric info" data-global-more="runtime">'+icon('timer-outline')+'<span><small>Today </small><b data-runtime>—</b></span></button></div></header>'+
         '<div class="navigation"><nav class="tabs" aria-label="Climate pages">'+[['overview','Heating'],['history','History'],['cooling','Cooling']].map(([id,title])=>'<button data-tab="'+id+'" aria-selected="'+(id===this._tab)+'">'+title+'</button>').join('')+'</nav><div class="range" aria-label="History range">'+[6,12,24].map(h=>'<button data-range="'+h+'" aria-selected="'+(h===this._hours)+'">'+h+'h</button>').join('')+'</div></div>'+
         '<nav class="zone-tabs" aria-label="Heating zone">'+c.zones.map((z,i)=>'<button data-zone-tab="'+i+'" aria-selected="'+(i===this._zone)+'">'+esc(z.name)+'</button>').join('')+'</nav>'+
@@ -276,6 +278,16 @@
         '<div data-catalog-status role="status"></div><div class="notice" role="status" aria-live="polite"></div><footer class="footer"><button class="info" data-global-more="power" data-footer>—</button><a href="/comfort-sense">'+icon('tune-variant')+'Settings</a></footer></div></ha-card>';
       this.shadowRoot.addEventListener('click',this._clickHandler ||= event=>this._click(event));
       this.shadowRoot.addEventListener('change',this._changeHandler ||= event=>this._change(event));
+      if(c.single){
+        const wrap=this._query('.wrap'),navigation=this._query('.navigation');
+        wrap.insertBefore(navigation,this._query('[data-catalog-status]'));
+        this._text('[data-tab="overview"]','Controls');
+        const settings=this._query('.footer a');settings.className='card-settings';settings.setAttribute('aria-label','Comfort Sense settings');navigation.append(settings);
+        for(const title of this._all('.zone-title')){
+          const logo=document.createElement('img');logo.src='/comfort_sense_static/icon.png';logo.alt='Comfort Sense';
+          title.querySelector('ha-icon')?.replaceWith(logo);
+        }
+      }
       c.zones.forEach((z,i)=>{
         const history=this._query('[data-history-zone="'+i+'"]'),legend=document.createElement('div');
         legend.className='room-legend';legend.dataset.roomLegend=String(i);
