@@ -164,6 +164,26 @@ const root=path.resolve(__dirname,'..');
       }
       if(process.env.RENDER_CARD&&((layout==='medium'&&width===480)||layout==='compact'))await page.locator('comfort-sense-card').screenshot({path:path.join(root,'docs/assets/card-'+layout+'.png')});
     }
+    // Individual native cards must fit decimal targets and both controls at their own width.
+    for(const layout of ['full','medium','compact'])for(const width of [280,320,380,480,600]){
+      await page.setViewportSize({width,height:1200});
+      await page.evaluate(async layout=>{card.setConfig({layout,entity:'climate.lower',furnace:'binary_sensor.furnace'});card.hass=h;await card._loadCatalog();card._tab='overview';card._showPage();},layout);
+      assert.equal(await page.locator('.zone').count(),1);
+      assert.equal(await page.locator('ha-card.single').count(),1);
+      assert.equal(await page.locator('.top').isVisible(),false);
+      assert.equal(await page.locator('.zone-title img').isVisible(),true);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,layout+' single card overflow at '+width);
+      const boxes=await page.locator('.target').evaluate(node=>[...node.children].map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,scroll:n.scrollWidth,client:n.clientWidth};}));
+      assert.ok(boxes[0].right<=boxes[1].left&&boxes[1].right<=boxes[2].left,layout+' overlapping target controls at '+width);
+      assert.ok(boxes[1].scroll<=boxes[1].client+1,layout+' cropped decimal target at '+width);
+      assert.deepEqual(await page.evaluate(()=>card.getGridOptions()),{columns:12,rows:'auto',min_columns:6});
+      if(layout!=='compact'){
+        await page.locator('[data-tab="history"]').click();
+        assert.equal(await page.locator('.history-panel').isVisible(),true);
+        await page.evaluate(()=>{card.hass={...h};});
+        assert.equal(await page.evaluate(()=>card._tab),'history');
+      }
+    }
     // Editor uses HA selectors and preserves its optional section while HA refreshes.
     await page.evaluate(()=>{
       const C=customElements.get('comfort-sense-card');window.editor=C.getConfigElement();

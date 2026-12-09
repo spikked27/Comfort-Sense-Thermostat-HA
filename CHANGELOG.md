@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.8a1
+
+- Render a single selected thermostat as an individual Home Assistant card, with its own boundary, Comfort Sense branding, Controls/History navigation and native Sections sizing. Full, Medium and Compact remain available; existing combined dashboards remain compatible.
+- Size setpoint controls to the available card width, reserve space for decimal Fahrenheit targets, wrap long zone names and stack readings on narrow cards. Remove the need for dashboard font overrides.
+- Continue discovering configured rooms, names and sensor assignments from Comfort Sense. Preserve page, focus and pinned history readings through live updates and room changes.
+
 ## 0.8.7a1
 
 - Add a per-thermostat Minimum occupied time setting, entered in minutes in the device Configuration section and Rooms → Room behavior. New and upgraded thermostats default to 5 minutes within their selected occupancy history window.
