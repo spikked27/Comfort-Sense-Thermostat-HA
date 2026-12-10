@@ -776,7 +776,7 @@
       dialog.append(this._card);
       this.shadowRoot.querySelector('button').onclick=()=>this.closeDialog();
       dialog.addEventListener('closed',()=>{
-        if(dialog===this.shadowRoot.querySelector('ha-dialog')&&!dialog.hasAttribute('open'))this.closeDialog();
+        if(dialog===this.shadowRoot.querySelector('ha-dialog'))this.closeDialog();
       });
       // Attribute activation also survives lazy definition of HA's dialog.
       // A pre-upgrade own `open` property can otherwise hide its reactive setter.
