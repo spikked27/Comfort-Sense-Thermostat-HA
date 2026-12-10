@@ -233,6 +233,15 @@ const root=path.resolve(__dirname,'..');
     assert.equal(await popup.locator('[data-zone="1"] .room').count(),2);
     await popup.getByRole('button',{name:'Close thermostat',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.popup._card),null);
+    await page.evaluate(async()=>{
+      await window.popup.showDialog({hass:h,config:{layout:'full',zone_tabs:true}});
+      const replaced=window.popup.shadowRoot.querySelector('ha-dialog');
+      await window.popup.showDialog({hass:h,config:{layout:'full',zone_tabs:true}});
+      replaced.dispatchEvent(new Event('closed'));
+    });
+    assert.equal(await page.evaluate(()=>!!window.popup._card),true,'Stale native closing events must not close the replacement');
+    await page.evaluate(()=>window.popup.shadowRoot.querySelector('ha-dialog').dispatchEvent(new Event('closed')));
+    assert.equal(await page.evaluate(()=>window.popup._card),null,'Native Escape/scrim dismissal must clean up even while its reflected open attribute remains set');
     await page.evaluate(()=>{window.popup.remove();catalog.thermostats[1].rooms.pop();});
     // Editor uses HA selectors and preserves its optional section while HA refreshes.
     await page.evaluate(()=>{

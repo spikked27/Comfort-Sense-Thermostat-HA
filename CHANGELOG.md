@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1a3
+
+- Clean up the Full-card popup after native Escape or scrim dismissal, including HA versions that retain the host’s reflected open attribute. Keep delayed close events from replaced dialog instances isolated.
+
 ## 0.9.1a2
 
 - Open the packaged thermostat popup through HA’s reflected dialog attribute so lazy component loading cannot shadow its reactive open property.
