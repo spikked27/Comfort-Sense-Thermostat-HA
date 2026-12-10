@@ -764,6 +764,10 @@
   class ComfortSenseCardDialog extends HTMLElement {
     constructor(){super();this.attachShadow({mode:'open'});}
     set hass(value){this._hass=value;if(this._card)this._card.hass=value;}
+    // Card Mod observes HA dialog hosts through Lit's update interface. This
+    // vanilla host delegates it to the actual HA dialog instead of patching HA.
+    requestUpdate(){this.shadowRoot.querySelector('ha-dialog')?.requestUpdate?.();}
+    get updateComplete(){return this.shadowRoot.querySelector('ha-dialog')?.updateComplete||Promise.resolve(true);}
     async showDialog(params){
       this.hass=params.hass||this._hass;
       this.shadowRoot.innerHTML='<style>:host{--ha-dialog-surface-background:#000;--ha-dialog-width-md:780px;--mdc-dialog-min-width:min(780px,95vw);--mdc-dialog-max-width:95vw;--dialog-content-padding:0;color:#edf1f0}ha-dialog{--ha-dialog-max-width:95vw}button{color:#d9e7e3;background:transparent;border:0;font-size:24px;padding:8px;cursor:pointer}</style><ha-dialog header-title="Comfort Sense" heading="Comfort Sense" width="medium"><button slot="headerNavigationIcon" aria-label="Close thermostat">×</button></ha-dialog>';
@@ -771,13 +775,17 @@
       this._card=document.createElement('comfort-sense-full-card');this._card.setConfig(params.config);this._card.hass=this._hass;
       dialog.append(this._card);
       this.shadowRoot.querySelector('button').onclick=()=>this.closeDialog();
-      dialog.addEventListener('closed',()=>this.closeDialog());
-      dialog.open=true;
+      dialog.addEventListener('closed',()=>{
+        if(dialog===this.shadowRoot.querySelector('ha-dialog')&&!dialog.hasAttribute('open'))this.closeDialog();
+      });
+      // Attribute activation also survives lazy definition of HA's dialog.
+      // A pre-upgrade own `open` property can otherwise hide its reactive setter.
+      dialog.setAttribute('open','');
     }
     closeDialog(){
       if(!this._card)return true;
       this._card.remove();this._card=null;
-      const dialog=this.shadowRoot.querySelector('ha-dialog');if(dialog)dialog.open=false;
+      const dialog=this.shadowRoot.querySelector('ha-dialog');if(dialog)dialog.removeAttribute('open');
       this.dispatchEvent(new CustomEvent('dialog-closed',{bubbles:true,composed:true,detail:{dialog:this.localName}}));
       return true;
     }

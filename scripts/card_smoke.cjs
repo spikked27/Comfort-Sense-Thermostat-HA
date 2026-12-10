@@ -222,6 +222,8 @@ const root=path.resolve(__dirname,'..');
     await page.locator('[data-reading="0"]').click();
     await page.waitForFunction(()=>window.popup?._card?._catalogAt);
     const popup=page.locator('comfort-sense-card-dialog');
+    assert.equal(await popup.locator('ha-dialog').getAttribute('open'),'','Dialog must activate even when HA defines it lazily');
+    await page.evaluate(async()=>{window.popup.requestUpdate();await window.popup.updateComplete;});
     assert.equal(await popup.locator('[data-zone-tab]').count(),2);
     await popup.locator('[data-zone-tab="1"]').click();
     assert.equal(await popup.locator('[data-zone="1"]').isVisible(),true);
