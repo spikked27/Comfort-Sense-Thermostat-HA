@@ -184,6 +184,54 @@ const root=path.resolve(__dirname,'..');
         assert.equal(await page.evaluate(()=>card._tab),'history');
       }
     }
+    // Confidence is based on the accepted active model, never data readiness alone.
+    await page.evaluate(async()=>{
+      catalog.thermostats[0].tuning='sensor.upper_tuning';
+      h.states['sensor.upper_tuning']={state:'establishing',attributes:{data_readiness_percent:100,controllers:{living:{selected:true,name:'Living room',next_step:'Previous model retained'}}}};
+      h.states['climate.upper'].attributes.solar_gain={enabled:true,training_confidence:'Learning',gain_c_per_hour:.2,rooms:[{name:'Living room',status:'Waiting for daylight'}]};
+      h.states['climate.upper'].attributes.outdoor_compensation={status:'Learned',applied_duty_percent:12};
+      card.setConfig({layout:'full'});card.hass=h;await card._loadCatalog();card._tab='overview';card._showPage();
+    });
+    assert.equal(await page.locator('[data-learning="0-pid"] strong').textContent(),'Establishing');
+    assert.equal(await page.locator('[data-learning="0-outdoor"] strong').textContent(),'Validated');
+    assert.equal(await page.locator('[data-learning="0-solar"] strong').textContent(),'Learning');
+    assert.equal(await page.locator('[data-learning="0-solar-gain"] strong').textContent(),'+0.4°F/h');
+    await page.locator('[data-learning="0-pid"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.upper_tuning');
+    await page.evaluate(()=>{h.states['climate.upper']={...h.states['climate.upper'],state:'unavailable'};card.hass={...h};});
+    assert.equal(await page.locator('[data-learning="0-pid"] strong').textContent(),'Unavailable');
+    await page.evaluate(()=>{h.states['climate.upper'].state='heat';card.hass={...h};});
+    // Separate Full cards stretch together without fixed room-count padding.
+    await page.setViewportSize({width:1280,height:1400});
+    await page.evaluate(async()=>{
+      window.grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:16px;width:1100px';
+      for(const entity of ['climate.upper','climate.lower']){
+        const el=document.createElement('comfort-sense-full-card');el.setConfig({entity});el.hass=h;grid.append(el);
+      }
+      document.body.append(grid);await Promise.all([...grid.children].map(el=>el._loadCatalog()));
+    });
+    const heights=await page.evaluate(()=>[...grid.children].map(el=>el.shadowRoot.querySelector('ha-card').getBoundingClientRect().height));
+    assert.ok(Math.abs(heights[0]-heights[1])<1,'Separate cards must have equal stretched boundaries');
+    await page.evaluate(()=>grid.remove());
+    // The compact hub opens a packaged Full dialog; zones are discovered dynamically.
+    await page.evaluate(async()=>{
+      card.setConfig({layout:'compact',entity:'climate.upper',expand_on_tap:true});card.hass=h;await card._loadCatalog();
+      card.addEventListener('show-dialog',async e=>{
+        await e.detail.dialogImport();window.popup=document.createElement(e.detail.dialogTag);popup.hass=h;document.body.append(popup);await popup.showDialog(e.detail.dialogParams);
+      },{once:true});
+    });
+    await page.locator('[data-reading="0"]').click();
+    await page.waitForFunction(()=>window.popup?._card?._catalogAt);
+    const popup=page.locator('comfort-sense-card-dialog');
+    assert.equal(await popup.locator('[data-zone-tab]').count(),2);
+    await popup.locator('[data-zone-tab="1"]').click();
+    assert.equal(await popup.locator('[data-zone="1"]').isVisible(),true);
+    assert.equal(await popup.locator('[data-zone="0"]').isVisible(),false);
+    await page.evaluate(async()=>{catalog.thermostats[1].rooms.push({id:'new',name:'New room',dynamic:true});await window.popup._card._loadCatalog();});
+    assert.equal(await page.evaluate(()=>window.popup._card._zone),1);
+    assert.equal(await popup.locator('[data-zone="1"] .room').count(),2);
+    await popup.getByRole('button',{name:'Close thermostat',exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.popup._card),null);
+    await page.evaluate(()=>{window.popup.remove();catalog.thermostats[1].rooms.pop();});
     // Editor uses HA selectors and preserves its optional section while HA refreshes.
     await page.evaluate(()=>{
       const C=customElements.get('comfort-sense-card');window.editor=C.getConfigElement();

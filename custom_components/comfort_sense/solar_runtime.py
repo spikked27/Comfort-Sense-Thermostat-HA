@@ -21,8 +21,11 @@ class SolarInputs:
 
     def signature(self):
         r=self.runtime
-        sources={room['id']:[r.config['solar_weather_entity'],room.get('solar_sensor','')] for room in r.rooms}
-        sources[AVERAGE]=[r.config['solar_weather_entity'],sorted([room['id'],room.get('solar_sensor','')] for room in r.rooms)]
+        def source(room):
+            # Keep legacy signatures for unchanged automatic area detection.
+            return [room.get('solar_sensor','')]+([sorted(room.get('solar_lights',[]))] if room.get('solar_lights_mode')=='selected' else [])
+        sources={room['id']:[r.config['solar_weather_entity'],*source(room)] for room in r.rooms}
+        sources[AVERAGE]=[r.config['solar_weather_entity'],sorted([room['id'],*source(room)] for room in r.rooms)]
         return sources
 
     def restore(self, saved, now):
@@ -63,20 +66,22 @@ class SolarInputs:
         return result
 
     def discover_lights(self):
-        """Use HA's area/device assignments, never duplicated room-name lists."""
+        """Use explicit sensor-affecting lights, or HA's area assignments."""
+        self.lights={room['id']:list(room.get('solar_lights',[])) for room in self.runtime.rooms
+                     if room.get('solar_lights_mode')=='selected'}
         try:
             from homeassistant.helpers import entity_registry as er, device_registry as dr
             registry=er.async_get(self.runtime.hass);devices=dr.async_get(self.runtime.hass)
             def area(entity):
                 device=devices.async_get(entity.device_id) if entity and entity.device_id else None
                 return entity.area_id or (device.area_id if device else None) if entity else None
-            self.lights={}
             for room in self.runtime.rooms:
+                if room.get('solar_lights_mode')=='selected':continue
                 assigned=area(registry.async_get(room.get('solar_sensor','')))
                 self.lights[room['id']]=[e.entity_id for e in registry.entities.values()
                     if assigned and e.domain=='light' and not e.disabled_by and area(e)==assigned]
         except (ImportError,AttributeError,KeyError):
-            self.lights={}
+            pass  # Explicit selections still work without area metadata.
 
     def forecast_item(self, when, now):
         if now-self.forecast_at>3600:return None
@@ -176,5 +181,15 @@ class SolarInputs:
                 'light_feature':max(0,self.features.get(rid,-1)),
                 'forecast_improvement':model.solar_improvement if model else 0,
                 'room_lights':self.lights.get(rid,[])})
+        key,_,members=r.primary_controller()
+        controllers=members if key=='_group' else [key] if key else []
+        models=[r.model(rid,r.last_tick) for rid in controllers]
+        validated=sum(bool(m and m.solar_rate>0) for m in models)
+        gain=sum(m.solar_rate*min(self.control_feature(rid),m.solar_max) if m else 0
+                 for rid,m in zip(controllers,models))/max(1,len(controllers))
+        confidence=('Off' if not enabled else 'Not configured' if not any(room.get('solar_sensor') for room in r.rooms)
+                    else 'Validated' if controllers and validated==len(controllers) else 'Partial' if validated else 'Learning')
         return {'enabled':enabled,'status':'Disabled' if not enabled else self.weather_status,
-                'weather_entity':r.config['solar_weather_entity'],'rooms':rooms}
+                'weather_entity':r.config['solar_weather_entity'],'rooms':rooms,
+                'active_controller':key,'training_confidence':confidence,
+                'gain_c_per_hour':round(gain if enabled else 0,3)}

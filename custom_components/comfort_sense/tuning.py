@@ -85,6 +85,10 @@ def report(snapshot):
                       "validated" if applied else "early_tuning" if early_applied else "learning",
             "model_applied": applied or early_applied,
             "last_fit_result": snapshot["learning_status"].get(rid, "Collecting observations"),
+            "fit_explanation": ("Latest update was not accepted; the previous validated model remains available and learning continues"
+                if model and snapshot["learning_status"].get(rid, "").startswith("Rejected:") else
+                "No validated full model yet; automatic control continues with available early or fallback tuning"
+                if not model else "Accepted model remains available; learning continues"),
             "prediction_rate_rmse": round(fit["validation_rmse"] * scale, 3) if fit else None,
             "prediction_rate_unit": f"{unit}/h",
             "validation_improvement_percent": round(fit["improvement"] * 100, 1) if fit else None,

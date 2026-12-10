@@ -48,6 +48,8 @@ def entity_fields(config):
     if config["solar_weather_entity"]:yield config["solar_weather_entity"],"weather"
     for room in config["rooms"]:
         if room["solar_sensor"]:yield room["solar_sensor"],"illuminance"
+        if room["solar_lights_mode"]=="selected":
+            for eid in room["solar_lights"]:yield eid,"light"
         for eid in room["temperature_sensors"]:yield eid,"temperature"
         for eid in room.get("occupancy_sensors",[]):yield eid,"binary_sensor"
     for eid in config["alarm_sensors"]:yield eid,"timestamp"
@@ -158,7 +160,7 @@ def snapshot(hass):
                 "average_learning":runtime.learning_status.get("_average","Waiting for observations") if runtime else "Not loaded"}})
     catalog=[]
     for state in hass.states.async_all():
-        if state.domain not in ("sensor","binary_sensor","person","device_tracker","zone","schedule","switch","weather"):continue
+        if state.domain not in ("sensor","binary_sensor","person","device_tracker","zone","schedule","switch","weather","light"):continue
         entity=registry.async_get(state.entity_id)
         if entity and entity.platform==DOMAIN:continue
         catalog.append({"entity_id":state.entity_id,"name":state.name,"state":state.state,

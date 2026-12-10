@@ -25,6 +25,7 @@
     , '.zone button.alarm-preview{display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;margin-top:12px;border:1px solid #29413e;border-radius:12px;background:#101d1b;color:#b8dbd5;text-align:left;min-height:49px}.alarm-preview ha-icon{--mdc-icon-size:18px;flex:none}.alarm-preview span{min-width:0}.alarm-preview strong,.alarm-preview small{display:block}.alarm-preview strong{font-size:12px;font-weight:500}.alarm-preview small{font-size:10px;line-height:1.5;color:#96b5b0;overflow-wrap:anywhere}.zone .alarm-preview.active{border-color:#478c7d}.zone .alarm-preview.paused{background:#1c1813;border-color:#50402d;color:#e0c39a}.alarm-preview.paused small{color:#baa587}.summary .zone button.alarm-preview{padding:8px 10px;margin-top:10px}.summary .alarm-preview small{font-size:10px}'
     , '.zone button.occupancy-setting{display:block;width:100%;min-height:28px;margin-top:10px;padding:0;text-align:right;color:#9aadaf;font-size:10px}.summary .zone button.occupancy-setting{display:none}.room.below-minimum .room-score{opacity:.55}'
     , ':host{container-type:inline-size}.temperatures{grid-template-columns:minmax(0,1fr) minmax(184px,.9fr)}.target{display:grid;grid-template-columns:36px minmax(72px,1fr) 36px;gap:4px}.target button{width:36px;height:44px}.target .target-value{width:100%!important;min-width:0;font-size:32px!important;letter-spacing:-.8px}.target-box{min-width:0;padding:10px}.zone-title{min-width:0;font-size:clamp(16px,3.8cqi,20px);text-align:left}.zone-title span{overflow-wrap:anywhere}.zone .status{flex:none;white-space:nowrap}.zone-head{gap:8px}.single{border:1px solid var(--cs-edge);border-radius:22px;overflow:hidden}.single .wrap{max-width:none;padding:18px}.single .top,.single .footer,.single .zone-tabs{display:none!important}.single .zones,.single .history-zones{grid-template-columns:minmax(0,1fr)}.single .zone,.single .history-card{padding:0;border:0;background:transparent}.single .navigation{margin:16px 0 0;gap:8px;flex-wrap:wrap}.single .tabs{flex:1}.single .tabs button{flex:1;padding:7px 12px}.single .range{margin-left:auto}.single .zone-title img{width:26px;height:26px;flex:none}.single .history-card h2{font-size:18px}.single.summary .navigation{display:none}.single.wall .zone{border-radius:0}.single .zone-title{flex:1}.single .zone-head .power{width:40px;height:40px;flex:none}.single .chart-block{margin-top:16px}.single .room{min-height:36px}.single .occupancy-setting{text-align:left}.single .target-box{background:#101416}.single .zone .reading{font-size:clamp(48px,12cqi,68px)}@container(max-width:360px){.temperatures{grid-template-columns:1fr;gap:10px}.temperatures>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.temperatures .eyebrow{display:none}.zone .following{max-width:145px;min-height:24px;margin:0}.target-box{width:100%}.target{grid-template-columns:44px minmax(72px,1fr) 44px}.target button{width:44px}.presets{gap:4px}.presets button ha-icon{display:none}.source-demand{gap:10px}.single .wrap{padding:14px}.zone .room{grid-template-columns:minmax(70px,1fr) 52px 68px;gap:6px}.single .navigation{margin-top:12px}}'
+    , ':host{display:flex;flex-direction:column;min-width:0}ha-card{width:100%;flex:1;display:flex;flex-direction:column}.wrap{width:100%}.tablet .zone{display:flex;flex-direction:column}.tablet .rooms{flex:1;align-content:start;grid-auto-rows:min-content}.single.tablet .wrap{display:flex;flex-direction:column;flex:1;margin:0}.single.tablet .overview-panel,.single.tablet .zones{display:flex;flex-direction:column;flex:1}.single.tablet .zone{flex:1}.learning-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.zone .learning-cell.info{display:flex;align-items:flex-start;flex-direction:column;gap:5px;background:#0c1112;border:1px solid #243031;border-radius:12px;padding:10px 11px;min-height:64px;text-align:left;width:100%;line-height:1.3}.learning-cell small{color:#9baaaa;font-size:11px}.learning-cell strong{font-size:13px;font-weight:500;overflow-wrap:anywhere;color:#d2e9e3}.learning-cell[data-confidence=Learning] strong{color:#dfc197}.wall .learning-grid,.summary .learning-grid,.tablet .tuning{display:none}.tabbed .zone-tabs{display:flex;margin-bottom:14px}.tabbed .zone-tabs button{flex:1;min-height:42px}.tabbed .zones,.tabbed .history-zones{grid-template-columns:minmax(0,1fr)}.tabbed .top{display:none}.tabbed .wrap{max-width:780px}.tabbed .zone{border:0;padding:0;background:#000}.tabbed .room{min-height:34px}.hub-summary .presets{display:none}.hub-summary .zone{border:0;background:#000;padding:4px}.hub-summary.single{border:0;border-radius:0}.hub-summary.single .wrap{padding:0}.hub-summary .zone-title{font-size:16px}.hub-summary .reading{font-size:clamp(48px,14cqi,68px)!important}.hub-summary .temperatures{gap:18px;grid-template-columns:minmax(0,1fr) minmax(145px,.8fr)}.hub-summary .target-box{padding:12px 8px}.hub-summary .following{font-size:13px;min-height:28px}.hub-summary .expand-card{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;margin-top:12px;padding:0 4px;font-size:12px;color:#a9bfbc;background:transparent;border:0}.hub-summary .expand-card ha-icon{--mdc-icon-size:17px}@container(max-width:360px){.hub-summary .temperatures{grid-template-columns:1fr;gap:8px}.learning-grid{gap:6px}.zone .learning-cell.info{padding:9px;min-height:65px}}'
   ].join('\n');
 
   const layouts = {full:'tablet',medium:'wall',compact:'summary'};
@@ -84,7 +85,7 @@
         const selectedEntity=previous[this._zone]?.entity;
         const view=this._captureView();
         this._config.zones=zones;
-        this._zone=Math.max(0,zones.findIndex(z=>z.entity===selectedEntity));
+        this._zone=Math.max(0,zones.findIndex(z=>z.entity===(selectedEntity||this._options.initial_entity)));
         this._catalogAt=Date.now();this._catalogError=false;
         for(const id of this._roomCatalog.keys())if(!zones.some(z=>z.entity===id))this._roomCatalog.delete(id);
         this._syncRooms(!topology);
@@ -260,6 +261,8 @@
         '<button class="occupancy-setting info" data-occupancy-setting="'+key+'" data-entity="'+esc(z.minimum_occupancy||z.entity)+'" hidden></button>'+
         '<div class="rooms">'+this._rooms(z).map((r,j)=>this._roomMarkup(r,i,j)).join('')+'</div>'+
         '<button class="tuning info" data-tuning="'+key+'" hidden></button>'+
+        '<div class="learning-grid" aria-label="Learning and solar gain">'+[['solar-gain','Solar gain'],['pid','PID confidence'],['solar','Solar confidence'],['outdoor','Outdoor confidence']].map(([id,label])=>'<button class="learning-cell info" data-learning="'+key+'-'+id+'" data-entity="'+esc(id==='solar-gain'||id==='solar'?z.entity:z.tuning||z.entity)+'"><small>'+label+'</small><strong>—</strong></button>').join('')+'</div>'+
+        (this._config.expand_on_tap?'<button class="expand-card" data-action="expand" data-index="'+key+'">Full thermostat controls'+icon('arrow-expand')+'</button>':'')+
         '<div class="chart-block"><div class="chart-title"><span>Temperature</span><div class="legend"><span><i></i>Room</span><span><i class="target-key"></i>Target</span>'+this._heatLegend(z)+'</div></div><div class="graph" data-chart="'+key+'-temperature"></div></div></section>';
     }
     _heatLegend(zone) {
@@ -268,7 +271,7 @@
     _build() {
       if (!this._config) return;
       const c=this._config;
-      this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card class="'+esc(c.variant)+(c.single?' single':'')+'"><div class="wrap">'+
+      this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card class="'+esc(c.variant)+(c.single?' single':'')+(c.zone_tabs?' tabbed':'')+(c.expand_on_tap?' hub-summary':'')+'"><div class="wrap">'+
         '<header class="top"><div class="identity"><img src="/comfort_sense_static/icon.png" alt="Comfort Sense"><h1>'+esc(c.title)+'</h1></div><div class="metrics"><button class="metric info" data-global-more="outdoor">'+icon('thermometer')+'<span><small>Outside </small><b data-outdoor>—</b></span></button><button class="metric power-metric info" data-global-more="furnace" data-furnace-chip>'+icon('fire')+'<span><small>Furnace </small><b data-furnace>Idle</b></span></button><button class="metric runtime-metric info" data-global-more="runtime">'+icon('timer-outline')+'<span><small>Today </small><b data-runtime>—</b></span></button></div></header>'+
         '<div class="navigation"><nav class="tabs" aria-label="Climate pages">'+[['overview','Heating'],['history','History'],['cooling','Cooling']].map(([id,title])=>'<button data-tab="'+id+'" aria-selected="'+(id===this._tab)+'">'+title+'</button>').join('')+'</nav><div class="range" aria-label="History range">'+[6,12,24].map(h=>'<button data-range="'+h+'" aria-selected="'+(h===this._hours)+'">'+h+'h</button>').join('')+'</div></div>'+
         '<nav class="zone-tabs" aria-label="Heating zone">'+c.zones.map((z,i)=>'<button data-zone-tab="'+i+'" aria-selected="'+(i===this._zone)+'">'+esc(z.name)+'</button>').join('')+'</nav>'+
@@ -321,11 +324,11 @@
       this._all('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===this._tab)));
       this._all('[data-range]').forEach(b=>b.setAttribute('aria-selected',String(Number(b.dataset.range)===this._hours)));
       this._all('[data-zone-tab]').forEach(b=>b.setAttribute('aria-selected',String(Number(b.dataset.zoneTab)===this._zone)));
-      const wall=this._config.variant==='wall';
+      const wall=this._config.variant==='wall'||this._config.zone_tabs;
       this._all('[data-zone]').forEach(el=>el.hidden=wall&&Number(el.dataset.zone)!==this._zone);
       this._all('[data-history-zone]').forEach(el=>el.hidden=wall&&Number(el.dataset.historyZone)!==this._zone);
       const ztabs=this._query('.zone-tabs'); if(ztabs)ztabs.hidden=this._tab==='cooling';
-      const range=this._query('.range');if(range)range.hidden=this._tab==='cooling'||wall&&this._tab==='overview';
+      const range=this._query('.range');if(range)range.hidden=this._tab==='cooling'||this._config.variant==='wall'&&this._tab==='overview';
       this._rememberView();
       this._drawAll();
       if(this._tab==='history')this._fetchRuntime();
@@ -333,6 +336,39 @@
     _relevant() {
       const c=this._config;
       return [c.outdoor,c.furnace,c.runtime,c.power,...c.zones.flatMap(z=>[z.entity,z.source,z.relay,z.outdoor,z.active_room,z.demand,z.tuning,z.minimum_occupancy,...this._rooms(z).flatMap(r=>[r.temperature,r.occupancy,r.presence])]),...(c.cooling||[]).map(a=>a.entity)].filter(Boolean);
+    }
+    _learning(zone,state) {
+      const unavailable=!state||['unknown','unavailable'].includes(state.state);
+      const a=state?.attributes||{},t=this._state(zone.tuning),d=t?.attributes||{},solar=a.solar_gain||{};
+      const active=Object.values(d.controllers||{}).filter(r=>r.selected);
+      const pid={learning:'Learning',early_tuning:'Early tuning',validated:'Validated',establishing:'Establishing',refining:'Refining',fine_tuning:'Fine tuning',manual:'Manual',mixed:'Mixed',paused:'Paused',no_active_room:'No active room'}[t?.state]||'Unavailable';
+      const pidDetail=active.map(r=>r.name+': '+(r.fit_explanation||r.next_step||r.last_fit_result||'Collecting observations')).join('\n');
+      const out=a.outdoor_compensation||{};
+      const outdoor=out.status==='Learned'?'Validated':out.status==='Partly learned'?'Partial':/Manual/.test(out.status)?'Manual':/unavailable/i.test(out.status)?'Unavailable':/No outdoor/.test(out.status)?'No sensor':'Learning';
+      const legacyActive=Object.entries(a.rooms||{}).filter(([id,r])=>id==='_average'?r.active:r.weight>0);
+      const legacyValidated=legacyActive.length&&legacyActive.every(([,r])=>r.model?.solar_rate>0);
+      const solarConfidence=!solar.enabled?'Off':solar.training_confidence||(legacyValidated?'Validated':'Learning');
+      const raw=number(solar.gain_c_per_hour);
+      // An Average has its own model. Never average individual room gains as a substitute.
+      const gain=raw===null?(!solar.enabled||!legacyValidated?0:null):raw;
+      const rate=gain===null?'Pending update':'+'+(gain*(this._unit(zone)==='°F'?1.8:1)).toFixed(1)+this._unit(zone)+'/h';
+      return {
+        pid:{value:pid,detail:d.learning_paused_reason||pidDetail||'Collecting and validating observations. Confidence is a training stage, not an accuracy percentage.'},
+        outdoor:{value:outdoor,detail:(out.status||'Waiting for outdoor learning')+' · '+(out.applied_duty_percent??0)+'% feedforward demand'},
+        solar:{value:solarConfidence,detail:(solar.rooms||[]).map(r=>r.name+': '+r.status).join('\n')||solar.status||'Solar gain is disabled'},
+        'solar-gain':{value:solar.enabled?rate:'Off',detail:'Estimated sunlight warming rate for the active controller; not watts. '+(solar.status||'')},
+        unavailable
+      };
+    }
+    _updateLearning(zone,index,state) {
+      const data=this._learning(zone,state);
+      for(const id of ['pid','outdoor','solar','solar-gain']){
+        const node=this._query('[data-learning="'+index+'-'+id+'"]');if(!node)continue;
+        node.querySelector('strong').textContent=data.unavailable?'Unavailable':data[id].value;
+        node.title=data.unavailable?'Waiting for the thermostat':data[id].detail;
+        node.dataset.confidence=data.unavailable?'Unavailable':data[id].value;
+        node.dataset.entity=id==='solar'||id==='solar-gain'?zone.entity:zone.tuning||zone.entity;
+      }
     }
     _update(force=false) {
       if(!this._hass||!this._config||!this.shadowRoot.firstChild||!this._config.zones.length)return;
@@ -355,6 +391,7 @@
       }
       this._config.zones.forEach((z,i)=>{
         const state=this._state(z.entity),a=state?.attributes||{},valid=state&&!['unavailable','unknown'].includes(state.state);
+        this._updateLearning(z,i,state);
         for(const [selector,entity] of [['.zone-title',z.entity],['.reading',z.entity],['.following',z.active_room||z.entity],['.status',z.relay||z.entity],['.demand-label',z.demand||z.entity]]){
           const node=this._query('[data-zone="'+i+'"] '+selector);if(node)node.dataset.entity=entity;
         }
@@ -434,7 +471,21 @@
       finally { if(node)node.disabled=previous;this._update(true); }
     }
     _more(entityId) { this.dispatchEvent(new CustomEvent('hass-more-info',{bubbles:true,composed:true,detail:{entityId}})); }
+    _openFull(index=0) {
+      const {entity,entities,zones,variant,layout,card_mod,expand_on_tap,...shared}=this._options;
+      this.dispatchEvent(new CustomEvent('show-dialog',{bubbles:true,composed:true,detail:{
+        dialogTag:'comfort-sense-card-dialog',dialogImport:()=>Promise.resolve(),
+        dialogParams:{config:{...shared,layout:'full',zone_tabs:true,initial_entity:this._config.zones[index]?.entity},hass:this._hass}
+      }}));
+    }
     async _click(event) {
+      if(this._config.expand_on_tap){
+        const action=event.target.closest('[data-action]');
+        const zone=event.target.closest('[data-zone]');
+        if(zone&&(!event.target.closest('button,select,a')||event.target.closest('.reading,.zone-title,.following')||action?.dataset.action==='expand')){
+          this._openFull(Number(zone.dataset.zone));return;
+        }
+      }
       const info=event.target.closest('[data-entity]');if(info?.dataset.entity){this._more(info.dataset.entity);return;}
       const b=event.target.closest('button');if(!b||b.disabled)return;
       if(b.dataset.runtimeDay!==undefined){this._selectRuntimeDay(Number(b.dataset.runtimeDay));if(this._config.runtime)this._more(this._config.runtime);return;}
@@ -708,6 +759,31 @@
     }
   }
 
+  // HA owns the modal stack, Escape/back behavior and focus restoration. No
+  // Browser Mod dependency, household broadcast, or nested native <dialog>.
+  class ComfortSenseCardDialog extends HTMLElement {
+    constructor(){super();this.attachShadow({mode:'open'});}
+    set hass(value){this._hass=value;if(this._card)this._card.hass=value;}
+    async showDialog(params){
+      this.hass=params.hass||this._hass;
+      this.shadowRoot.innerHTML='<style>:host{--ha-dialog-surface-background:#000;--ha-dialog-width-md:780px;--mdc-dialog-min-width:min(780px,95vw);--mdc-dialog-max-width:95vw;--dialog-content-padding:0;color:#edf1f0}ha-dialog{--ha-dialog-max-width:95vw}button{color:#d9e7e3;background:transparent;border:0;font-size:24px;padding:8px;cursor:pointer}</style><ha-dialog header-title="Comfort Sense" heading="Comfort Sense" width="medium"><button slot="headerNavigationIcon" aria-label="Close thermostat">×</button></ha-dialog>';
+      const dialog=this.shadowRoot.querySelector('ha-dialog');
+      this._card=document.createElement('comfort-sense-full-card');this._card.setConfig(params.config);this._card.hass=this._hass;
+      dialog.append(this._card);
+      this.shadowRoot.querySelector('button').onclick=()=>this.closeDialog();
+      dialog.addEventListener('closed',()=>this.closeDialog());
+      dialog.open=true;
+    }
+    closeDialog(){
+      if(!this._card)return true;
+      this._card.remove();this._card=null;
+      const dialog=this.shadowRoot.querySelector('ha-dialog');if(dialog)dialog.open=false;
+      this.dispatchEvent(new CustomEvent('dialog-closed',{bubbles:true,composed:true,detail:{dialog:this.localName}}));
+      return true;
+    }
+  }
+  if(!customElements.get('comfort-sense-card-dialog'))customElements.define('comfort-sense-card-dialog',ComfortSenseCardDialog);
+
   class ComfortSenseCardEditor extends HTMLElement {
     constructor(){super();this.attachShadow({mode:'open'});}
     setConfig(config){this._config={...config,layout:config.layout||({tablet:'full',wall:'medium',summary:'compact'}[config.variant])||'full'};this._render();}
@@ -729,9 +805,11 @@
       const entity=(name,domain,multiple=false)=>({name,selector:{entity:{filter:{domain},multiple}}});
       main.schema=[{name:'layout',required:true,selector:{select:{mode:'dropdown',options:[{value:'full',label:'Full · controls, rooms and history'},{value:'medium',label:'Medium · one zone at a time'},{value:'compact',label:'Compact · quick controls'}]}}},
         {name:'entities',selector:{entity:{filter:{domain:'climate',integration:'comfort_sense'},multiple:true}}},{name:'title',selector:{text:{}}}];
+      if(this._config.layout==='compact')main.schema.push({name:'expand_on_tap',selector:{boolean:{}}});
+      if(this._config.layout==='full')main.schema.push({name:'zone_tabs',selector:{boolean:{}}});
       extra.schema=[entity('furnace',['binary_sensor','switch']),entity('runtime','sensor'),entity('power','sensor'),entity('cooling','climate',true)];
       const data={...this._config,entities:this._config.entities||this._config.zones?.map(z=>z.entity)||[],cooling:(this._config.cooling||[]).map(z=>typeof z==='string'?z:z.entity)};
-      const labels={layout:'Card size',entities:'Thermostats',title:'Title',furnace:'Actual furnace running sensor',runtime:'Daily furnace runtime (hours)',power:'Furnace power (W)',cooling:'Additional cooling thermostats'};
+      const labels={layout:'Card size',entities:'Thermostats',title:'Title',expand_on_tap:'Open Full card with all thermostat tabs when tapped',zone_tabs:'Show one thermostat at a time with tabs',furnace:'Actual furnace running sensor',runtime:'Daily furnace runtime (hours)',power:'Furnace power (W)',cooling:'Additional cooling thermostats'};
       for(const form of [main,extra]){form.hass=this._hass;form.data=data;form.computeLabel=s=>labels[s.name]||s.name;}
     }
   }

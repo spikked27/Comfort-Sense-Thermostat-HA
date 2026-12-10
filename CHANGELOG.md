@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1a1
+
+- Add per-room selection of artificial lights that affect the illuminance sensor. Automatic HA-area detection remains available; a selected empty list disables artificial-light blocking. Preserve heat-loss/PID learning when light selections change and invalidate only the affected solar calibration.
+- Add Solar gain, PID confidence, Solar confidence and Outdoor confidence to Full cards. Confidence describes validated models and tracking stages, not a statistical accuracy percentage. Average solar gain uses its own accepted controller model.
+- Stretch separate Full cards to match their grid row without room-count padding. Retain dynamic room discovery, focus and selected graph readings during updates.
+- Add an optional clean Compact overview that opens a packaged Full-card popup with dynamically discovered thermostat tabs. Native HA manages dialog stacking, More Info, closing and focus; no extra popup integration is required.
+- Explain rejected model updates while keeping the previous accepted model. Future rejection messages identify the failed validation gate without relaxing its thresholds.
+
 ## 0.9.0a1
 
 - Add an opt-in Solar gain page in the Comfort Sense sidebar console: one enable switch per thermostat, an hourly weather source, and optional illuminance sensors for configured rooms. Disabling retains selections. Sensor pickers filter by domain and illuminance class/lux units; server-side validation rejects incompatible inputs.

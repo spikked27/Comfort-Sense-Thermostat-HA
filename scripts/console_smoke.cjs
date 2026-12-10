@@ -61,6 +61,7 @@ const assert = require("node:assert/strict");
     rooms: [
       {
         id: "bedroom",
+        solar_lights_mode:"auto",solar_lights:[],
         name: "Bedroom",
         temperature_sensors: ["sensor.bedroom"],
         occupancy_sensors: ["binary_sensor.bedroom"],
@@ -71,6 +72,7 @@ const assert = require("node:assert/strict");
       },
       {
         id: "living",
+        solar_lights_mode:"auto",solar_lights:[],
         name: "Living Room",
         temperature_sensors: ["sensor.living"],
         occupancy_sensors: [],
@@ -82,6 +84,8 @@ const assert = require("node:assert/strict");
     ],
   };
   const entities = [
+    ["light.bedroom_lamp","Bedroom lamp","off","",""],
+    ["light.grow","Grow light","on","",""],
     ["weather.home", "Hourly home forecast", "sunny", "", ""],
     ["sensor.room_light", "Room daylight", "1300", "lx", "illuminance"],
     ["switch.heat", "Upstairs heater", "unavailable", "", ""],
@@ -494,6 +498,12 @@ const assert = require("node:assert/strict");
   const weather=page.locator('sense-entity-picker').filter({has:page.getByRole('combobox',{name:'Hourly weather forecast',exact:true})});
   await weather.getByRole('combobox').fill('Hourly');
   await weather.getByRole('option').filter({hasText:'Hourly home forecast'}).click();
+  await page.locator('[data-field$=".solar_lights_mode"]').first().selectOption('selected');
+  const affecting=page.locator('sense-entity-picker').filter({has:page.getByRole('combobox',{name:'Affecting lights · Bedroom',exact:true})});
+  await affecting.getByRole('combobox').fill('Bedroom lamp');
+  await affecting.getByRole('option').filter({hasText:'Bedroom lamp'}).click();
+  assert.deepEqual(await page.locator('comfort-sense-panel').evaluate(el=>el.draft.rooms.find(r=>r.id==='bedroom').solar_lights),['light.bedroom_lamp']);
+  assert.equal(await page.locator('comfort-sense-panel').evaluate(el=>el.draft.rooms.find(r=>r.id==='bedroom').solar_lights_mode),'selected');
   await page.getByRole('switch',{name:'Enable solar gain',exact:true}).check();
   assert.equal(await page.locator('comfort-sense-panel').evaluate(el=>el.draft.solar_enabled),true);
   await page.getByRole('switch',{name:'Enable solar gain',exact:true}).uncheck();

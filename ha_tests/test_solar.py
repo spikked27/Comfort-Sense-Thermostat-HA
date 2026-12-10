@@ -139,3 +139,69 @@ async def test_real_sun_position_uses_ha_location_and_utc_times(hass):
     after=datetime(2026,12,9,9,tzinfo=timezone.utc).timestamp()
     assert r.solar.position(before)[0]<0
     assert r.solar.position(after)[0]>0
+
+
+async def test_selected_lights_exclude_unrelated_area_lights_and_fail_closed(hass):
+    from homeassistant.helpers import entity_registry as er, area_registry as ar
+    entry=await setup(hass);r=hass.data[DOMAIN][entry.entry_id]
+    r.config.update(solar_enabled=True,solar_weather_entity='weather.test')
+    room=r.rooms[0];room.update(solar_sensor='sensor.lux',solar_lights_mode='selected',solar_lights=['light.ceiling'])
+    area=ar.async_get(hass).async_create('Bedroom')
+    registry=er.async_get(hass)
+    for domain,oid in [('sensor','lux'),('light','ceiling'),('light','grow')]:
+        entity=registry.async_get_or_create(domain,'test',oid,suggested_object_id=oid)
+        registry.async_update_entity(entity.entity_id,area_id=area.id)
+    hass.states.async_set('light.grow','on');hass.states.async_set('light.ceiling','off')
+    hass.states.async_set('sensor.lux','1000',{'device_class':'illuminance'})
+    hass.states.async_set('weather.test','sunny',{'cloud_coverage':0})
+    now=dt_util.utcnow().timestamp();r.solar.last_refresh=r.solar.forecast_at=now
+    r.solar.forecast=[(now-60,now+3600,{'condition':'sunny','cloud_coverage':0})]
+    r.solar.position=lambda t:(20,150);r.solar.rooms['room'].night.append(0)
+    r.solar.discover_lights()
+    assert r.solar.lights['room']==['light.ceiling']
+    await r.solar.update(now)
+    assert r.solar.control_feature('room')==1, 'Unselected grow light must not block sunlight'
+    hass.states.async_set('light.ceiling','on');await r.solar.update(now+30)
+    assert r.solar.control_feature('room')==0
+    hass.states.async_set('light.ceiling','unavailable');await r.solar.update(now+60)
+    assert r.solar.features['room']==-1
+    room['solar_lights']=[];r.solar.discover_lights();await r.solar.update(now+90)
+    assert r.solar.control_feature('room')==1
+    room['solar_lights_mode']='auto';r.solar.discover_lights()
+    assert set(r.solar.lights['room'])=={'light.grow','light.ceiling'}
+
+
+async def test_light_selection_validation_and_calibration_invalidation(hass):
+    entry=await setup(hass);r=hass.data[DOMAIN][entry.entry_id]
+    shown=snapshot(hass)['entries'][0]['config'];room=shown['rooms'][0]
+    room.update(solar_lights_mode='selected',solar_lights=['switch.heat'])
+    with pytest.raises(ValueError,match='light'):checked_config(hass,entry,shown,'°C')
+    room['solar_lights']=['light.missing']
+    with pytest.raises(ValueError,match='not found'):checked_config(hass,entry,shown,'°C')
+    hass.states.async_set('light.lamp','off');room['solar_lights']=['light.lamp']
+    accepted=checked_config(hass,entry,shown,'°C');assert accepted['rooms'][0]['solar_lights']==['light.lamp']
+    assert any(e['entity_id']=='light.lamp' for e in snapshot(hass)['entities'])
+    now=dt_util.utcnow().timestamp()
+    model=ThermalModel(2,.05,0,900,.1,.9,now,1000,solar_rate=.4,solar_improvement=.5,solar_max=2)
+    r.models.update({'room':model,AVERAGE:model});saved=r.solar.saved()
+    r.rooms[0].update(solar_lights_mode='selected',solar_lights=[])
+    r.solar.restore(saved,now)
+    assert r.models['room'].solar_rate==0 and r.models[AVERAGE].solar_rate==0
+    assert r.models['room'].heat_rate==2
+
+
+async def test_solar_summary_uses_the_dedicated_average_model(hass):
+    entry=await setup(hass);r=hass.data[DOMAIN][entry.entry_id]
+    now=dt_util.utcnow().timestamp();r.last_tick=now;r.config['solar_enabled']=True
+    r.rooms[0]['solar_sensor']='sensor.lux'
+    r.models['room']=ThermalModel(2,.05,0,900,.1,.9,now,1000,solar_rate=.4,solar_max=2)
+    r.models[AVERAGE]=ThermalModel(2,.05,0,900,.1,.9,now,1000,solar_rate=.2,solar_max=2)
+    r.room_data[AVERAGE]={'active':True};r.solar.features={'room':1,AVERAGE:1}
+    summary=r.solar.summary()
+    assert summary['active_controller']==AVERAGE and summary['gain_c_per_hour']==.2
+    assert summary['rooms'][0]['gain_c_per_hour']==.4
+    assert summary['training_confidence']=='Validated'
+    r.solar.features[AVERAGE]=-1
+    assert r.solar.summary()['gain_c_per_hour']==0
+    r.config['solar_enabled']=False
+    assert r.solar.summary()['training_confidence']=='Off'

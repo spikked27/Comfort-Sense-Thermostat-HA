@@ -459,7 +459,7 @@ class ComfortSensePanel extends HTMLElement {
         })
         .join("")}</div>
       <section class="card next-card"><div class="cardhead"><h2>Next comfort</h2><button class="button quiet" data-tab="schedules">Edit routine →</button></div>${this.planPreview()}<p class="state-note">${escapeHTML(l.morning)}</p></section>
-      <details data-disclosure="overview-diagnostics" class="card disclosure diagnostics"><summary><span>Heating & learning details</span><span class="summary-value">${l.demand ?? 0}% demand</span></summary><div class="detail-grid"><div><span class="label">Heat demand</span><strong>${l.demand ?? 0}%</strong></div><div><span class="label">Observed heater</span><strong>${l.observed == null ? "Unavailable" : l.observed ? "On" : "Off"}</strong></div><div><span class="label">Outdoor compensation</span><strong>${escapeHTML(e.live.outdoor_compensation?.status || "Waiting for model")}</strong></div><div><span class="label">Control reason</span><strong>${escapeHTML(l.reason)}</strong></div></div><p class="hint">Demand is a requested share of each heating cycle, not a measurement of furnace runtime.</p>${e.rooms.map((r) => `<p class="state-note"><strong>${escapeHTML(e.config.rooms.find((x) => x.id === r.id)?.name || "Room")}</strong> · ${escapeHTML(r.learning)}</p>`).join("")}</details>`
+      <details data-disclosure="overview-diagnostics" class="card disclosure diagnostics"><summary><span>Heating & learning details</span><span class="summary-value">${l.demand ?? 0}% demand</span></summary><div class="detail-grid"><div><span class="label">Heat demand</span><strong>${l.demand ?? 0}%</strong></div><div><span class="label">Observed heater</span><strong>${l.observed == null ? "Unavailable" : l.observed ? "On" : "Off"}</strong></div><div><span class="label">Outdoor compensation</span><strong>${escapeHTML(e.live.outdoor_compensation?.status || "Waiting for model")}</strong></div><div><span class="label">Control reason</span><strong>${escapeHTML(l.reason)}</strong></div></div><p class="hint">Demand is a requested share of each heating cycle, not a measurement of furnace runtime.</p>${e.rooms.map((r) => `<p class="state-note"><strong>${escapeHTML(e.config.rooms.find((x) => x.id === r.id)?.name || "Room")}</strong> · ${escapeHTML(this.learningMessage(r))}</p>`).join("")}</details>`
     );
   }
   selectionNote(ids, kind = "temperature") {
@@ -611,14 +611,27 @@ class ComfortSensePanel extends HTMLElement {
   toggle(label, path, hint = "") {
     return `<label class="toggle"><span><strong>${label}</strong>${hint ? `<span class="hint">${hint}</span>` : ""}</span><input type="checkbox" role="switch" aria-label="${label}" data-field="${path}" ${this.value(path) ? "checked" : ""}></label>`;
   }
+  learningMessage(room) {
+    const text=room.learning||'Collecting observations';
+    return room.learned&&text.startsWith('Rejected:') ? 'Previous model retained · latest update did not pass validation; learning continues' : text;
+  }
+  solarLights(room,i) {
+    if(!this.entry.config.rooms.some(r=>Object.hasOwn(r,'solar_lights_mode')))
+      return '<p class="notice">Restart Home Assistant to activate selectable room lights.</p>';
+    const mode=room.solar_lights_mode||'auto';
+    return '<div class="space">'+this.select('Lights that affect this sensor','rooms.'+i+'.solar_lights_mode',
+      {auto:'Detect lights in the HA area',selected:'Choose lights'},'Only lights that change this sensor’s lux reading should pause sunlight learning.')+
+      (mode==='selected'?'<div class="space">'+this.picker('Affecting lights · '+room.name,'rooms.'+i+'.solar_lights','light',true,
+        'Leave grow lights, decorative lights and indicator LEDs out if this sensor does not see them. An empty list means no artificial-light blocker.','Optional')+'</div>':'<p class="hint">Uses the light sensor’s Home Assistant area. Choose lights to exclude unrelated devices.</p>')+'</div>';
+  }
   solar() {
     if(!Object.hasOwn(this.entry.config,'solar_enabled'))return this.heading('Solar gain','The installed update is ready.')+'<section class="card"><h2>Restart Home Assistant to activate Solar gain</h2><p>The new learning engine must load before these settings can be saved.</p></section>';
     const configured=this.draft.rooms.filter(r=>r.solar_sensor).length;
     return this.heading('Solar gain','Learn how daylight warms each room.')+
       `<section class="card"><div class="cardhead"><h2>Sunlight compensation</h2>${this.pill(this.draft.solar_enabled?'Enabled':'Off',this.draft.solar_enabled?'good':'')}</div>${this.toggle('Enable solar gain','solar_enabled','For this thermostat. Validated sunlight reduces baseline heat demand; PID and room protection continue.')}<p class="state-note">Off retains your sensor selections and stops solar adjustments.</p><div class="notice" data-solar-draft ${this.dirty?'':'hidden'}><strong>Unsaved changes</strong><span>Learning still uses your saved settings.</span></div></section>`+
       `<div class="grid space"><section class="card"><h2>Weather source</h2><div class="space">${this.picker('Hourly weather forecast','solar_weather_entity','weather',false,'Choose a provider with hourly forecasts and cloud cover or sunny conditions.','Required when enabled')}${this.selectionNote(this.draft.solar_weather_entity,'weather')}</div></section><section class="card"><h2>Learning readiness</h2><p data-solar-weather>${escapeHTML(this.entry.live.solar?.status||'Waiting for observations')}</p><p data-solar-room-count>${configured} of ${this.draft.rooms.length} rooms have a light sensor</p><p class="hint">${this.inputHealth(this.draft.outdoor_sensor).ok?"Outdoor temperature connected":"Add outdoor temperature under Heating"}</p><button class="button quiet" data-tab="equipment">Heating inputs →</button></section></div>`+
-      `<div class="section-heading"><h2>Room light sensors</h2><span class="muted">Optional for each room</span></div><div class="grid">${this.draft.rooms.map((r,i)=>`<section class="card"><div class="cardhead"><h2>${escapeHTML(r.name)}</h2><span class="pill" data-solar-gain="${escapeHTML(r.id)}">Collecting</span></div>${this.picker('Light sensor · '+r.name,'rooms.'+i+'.solar_sensor','illuminance',false,'Choose a sensor that sees daylight in this room, away from direct lamp glare.','Optional')}${this.selectionNote(r.solar_sensor,'illuminance')}<p class="state-note" data-solar-status="${escapeHTML(r.id)}">Saved learning status</p><small class="hint" data-solar-model="${escapeHTML(r.id)}"></small></section>`).join('')}</div>`+
-      `<details class="card disclosure" data-disclosure="solar-learning"><summary>How sunlight is credited</summary><p>Learning requires the sun above the horizon, a sunny forecast and a measured rise above the room’s night light baseline. Lights assigned to the sensor’s HA area pause uncertain daytime observations.</p><p>Heating response, outdoor heat loss and solar gain are fitted together and checked against independent observations. No solar heat is credited overnight or before this room’s daylight is confirmed.</p></details>`;
+      `<div class="section-heading"><h2>Room light sensors</h2><span class="muted">Optional for each room</span></div><div class="grid">${this.draft.rooms.map((r,i)=>`<section class="card"><div class="cardhead"><h2>${escapeHTML(r.name)}</h2><span class="pill" data-solar-gain="${escapeHTML(r.id)}">Collecting</span></div>${this.picker('Light sensor · '+r.name,'rooms.'+i+'.solar_sensor','illuminance',false,'Choose a sensor that sees daylight in this room, away from direct lamp glare.','Optional')}${this.selectionNote(r.solar_sensor,'illuminance')}${this.solarLights(r,i)}<p class="state-note" data-solar-status="${escapeHTML(r.id)}">Saved learning status</p><small class="hint" data-solar-model="${escapeHTML(r.id)}"></small></section>`).join('')}</div>`+
+      `<details class="card disclosure" data-disclosure="solar-learning"><summary>How sunlight is credited</summary><p>Learning requires the sun above the horizon, a sunny forecast and a measured rise above the room’s night light baseline. Only the selected affecting lights, or automatically detected area lights, pause uncertain observations. Unrelated lights can be excluded.</p><p>Heating response, outdoor heat loss and solar gain are fitted together and checked against independent observations. No solar heat is credited overnight or before this room’s daylight is confirmed.</p></details>`;
   }
   updateSolar() {
     if(this.tab!=='solar'||!this.entry)return;
@@ -776,7 +789,7 @@ class ComfortSensePanel extends HTMLElement {
                 : Number(input.value) * Number(input.dataset.scale || 1)
               : input.value,
         );
-        if (input.type === "checkbox" || input.dataset.field.endsWith("tuning_mode")) this.render();
+        if (input.type === "checkbox" || input.dataset.field.endsWith("tuning_mode") || input.dataset.field.endsWith("solar_lights_mode")) this.render();
       };
       input.addEventListener(
         input.tagName === "INPUT" && !["checkbox"].includes(input.type) ? "input" : "change",
