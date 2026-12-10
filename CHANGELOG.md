@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1a2
+
+- Open the packaged thermostat popup through HA’s reflected dialog attribute so lazy component loading cannot shadow its reactive open property.
+- Support Card Mod’s dialog update hooks by forwarding them to the native HA dialog, and ignore closing events from a replaced dialog instance.
+
 ## 0.9.1a1
 
 - Add per-room selection of artificial lights that affect the illuminance sensor. Automatic HA-area detection remains available; a selected empty list disables artificial-light blocking. Preserve heat-loss/PID learning when light selections change and invalidate only the affected solar calibration.
