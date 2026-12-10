@@ -315,8 +315,12 @@ def identify(samples, previous=None):
     improvement = 1 - error / max(1e-9, baseline_mse)
     # Holdout must include both heating states and enough temperature response.
     heat = [x[0] for x, _ in holdout]
-    if max(heat) - min(heat) < 0.5 or improvement < 0.25 or math.sqrt(error) > 0.6:
-        return None, "Rejected: held-out prediction did not meet quality gates"
+    gates=[]
+    if max(heat)-min(heat)<.5:gates.append("not enough independent heating variation")
+    if improvement<.25:gates.append(f"prediction improvement {improvement:.0%} is below 25%")
+    if math.sqrt(error)>.6:gates.append(f"temperature-rate error {math.sqrt(error):.2f} °C/h exceeds 0.60 °C/h")
+    if gates:
+        return None, "Rejected: held-out prediction did not meet quality gates ("+"; ".join(gates)+")"
     candidate = ThermalModel(*coefficients[:3], float(delay), math.sqrt(error), improvement,
                              data[-1].time, len(train)+len(holdout), coefficients[3] if use_solar else 0,solar_improvement,
                              max(x[3] for x,_ in train) if use_solar else 0)

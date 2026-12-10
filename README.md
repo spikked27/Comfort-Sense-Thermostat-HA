@@ -141,3 +141,11 @@ credentials out of public reports. Field comfort and warm-up performance still n
 validation on real heating systems.
 
 MIT licensed. An independent community project, not an official Home Assistant integration.
+
+### Card learning indicators and popups
+
+Full cards show the active controller’s estimated solar warming rate (degrees per hour), PID tracking stage, solar model validation and outdoor model validation. These are evidence-based training stages, not accuracy percentages. A rejected candidate leaves the accepted model available while learning continues.
+
+Set `expand_on_tap: true` on a Compact card to open a Full card with tabs for all permitted Comfort Sense thermostats. Rooms and thermostat tabs follow the integration automatically. Quick temperature buttons still act directly; detailed readings in the popup open native More Info. Full cards also accept `zone_tabs: true` independently.
+
+In the sidebar **Solar gain** page, choose the illuminance sensor and **Lights that affect this sensor** for each room. Automatic detection uses its HA area. **Choose lights** lets you include only lamps visible to that sensor and exclude unrelated grow lights, decorative lights or indicator LEDs. Leave the selected list empty when no artificial lights affect the reading. Selected lights that are on or unavailable pause uncertain sunlight observations. Daylight, weather, sensor freshness and model validation remain required. Changing the affecting lights resets that room’s solar calibration and Average solar calibration; ordinary thermal/PID learning is retained.

@@ -44,6 +44,14 @@ def validate(config):
     ids, names = set(), set()
     for room in rooms:
         room.setdefault("solar_sensor", "")
+        room.setdefault("solar_lights_mode", "auto")
+        room.setdefault("solar_lights", [])
+        if room["solar_lights_mode"] not in ("auto", "selected"):
+            raise ValueError("Choose automatic or selected lights for solar learning")
+        if (not isinstance(room["solar_lights"],list) or
+            any(not isinstance(e,str) or not e.startswith("light.") for e in room["solar_lights"]) or
+            len(set(room["solar_lights"]))!=len(room["solar_lights"] )):
+            raise ValueError("Select unique light entities for solar learning")
         if not isinstance(room["solar_sensor"],str) or room["solar_sensor"] and not room["solar_sensor"].startswith("sensor."):
             raise ValueError("Select a room illuminance sensor")
         room.setdefault("tuning_mode", "auto")
