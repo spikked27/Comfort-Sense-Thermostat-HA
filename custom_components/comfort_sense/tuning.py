@@ -41,6 +41,7 @@ def evidence(samples, now, scale=1.0):
     return {
         "data_readiness_percent": round(readiness * 100, 1),
         "sample_count": len(data),
+        "daylight_sample_count": sum(getattr(s, "sunlight", -1) > .02 for s in data),
         "observation_span_hours": round(span / 3600, 2),
         "observed_hours": round(observed / 3600, 2),
         "heating_transitions": transitions,

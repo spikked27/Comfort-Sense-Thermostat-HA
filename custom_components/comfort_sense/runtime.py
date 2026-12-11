@@ -422,6 +422,8 @@ class Runtime:
         return {"method":"learned heat-loss feedforward","status":status,
             "coefficient":sum(model.loss_rate/model.heat_rate for model in learned)/len(controllers) if learned else None,
             "coefficient_unit":"duty fraction per °C","applied_duty_percent":round(pid.terms.get("feedforward",0)*100,2) if pid else 0,
+            "baseline_before_solar_percent":round(100*(pid.terms.get("feedforward",0)+
+                self.solar.applied_duty_reduction(key,pid,members)),2) if pid and not self.config["shadow"] else 0,
             "active":bool(pid and pid.terms.get("active"))}
 
     @callback
@@ -735,7 +737,7 @@ class Runtime:
                     self.learning_status[rid]="Early tuning expired · collecting fresh heating response"
                 self.restore_control_memory(rid,pid,[rid],row["temperature"],row["target"],now,
                     not forced and not average_control and not group_control and selected.get(rid,0)>0.01 and len(selected)==1)
-                feedforward = model.feedforward(row["target"], self.outdoor,solar=self.solar.control_feature(rid)) if model and self.outdoor is not None and self.applied.get(rid) == model.fitted_at else 0
+                feedforward = self.solar.feedforward(rid, model, row["target"])
                 duty = pid.update(row["temperature"], row["target"], dt, feedforward,
                                   active=not forced and not average_control and not group_control and selected.get(rid,0)>0.01,
                                   constrained=self.actual is not None and self.proposed != self.actual)
@@ -778,7 +780,7 @@ class Runtime:
             average_duty = 0.0
             if average_temperature is not None:
                 self.restore_control_memory(AVERAGE,average_pid,valid,average_temperature,average_target,now,not forced and average_control)
-                feedforward = average_model.feedforward(average_target,self.outdoor,solar=self.solar.control_feature(AVERAGE)) if average_model and self.outdoor is not None and self.applied.get(AVERAGE) == average_model.fitted_at and len(valid) == len(self.rooms) else 0
+                feedforward = self.solar.feedforward(AVERAGE, average_model, average_target) if len(valid) == len(self.rooms) else 0
                 average_duty = average_pid.update(average_temperature,average_target,dt,feedforward,
                     active=not forced and average_control,
                     constrained=self.actual is not None and self.proposed != self.actual)
@@ -829,8 +831,7 @@ class Runtime:
                     self.group_pid.tune(*gains)
                 self.restore_control_memory("_group",self.group_pid,membership,self.current_temperature,self.target_temperature,now,not forced)
                 delay=max((self.model(rid,now).delay if self.model(rid,now) else 600 for rid in membership))
-                feedforward=sum((self.model(rid,now).feedforward(self.target_temperature,self.outdoor,solar=self.solar.control_feature(rid))
-                    if self.outdoor is not None and self.model(rid,now) and self.applied.get(rid)==self.model(rid,now).fitted_at else 0)
+                feedforward=sum(self.solar.feedforward(rid, self.model(rid, now), self.target_temperature)
                     for rid in membership)/len(membership)
                 group_duty=self.group_pid.update(self.current_temperature,self.target_temperature,dt,feedforward,
                     active=not forced,constrained=self.actual is not None and self.proposed!=self.actual)

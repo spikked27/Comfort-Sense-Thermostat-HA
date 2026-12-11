@@ -44,6 +44,9 @@ def validate(config):
     ids, names = set(), set()
     for room in rooms:
         room.setdefault("solar_sensor", "")
+        room.setdefault("solar_sensor_reporting", "periodic")
+        if room["solar_sensor_reporting"] not in ("periodic", "on_change"):
+            raise ValueError("Choose periodic or change-only light sensor reporting")
         room.setdefault("solar_lights_mode", "auto")
         room.setdefault("solar_lights", [])
         if room["solar_lights_mode"] not in ("auto", "selected"):

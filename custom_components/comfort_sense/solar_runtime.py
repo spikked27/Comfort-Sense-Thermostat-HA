@@ -7,6 +7,8 @@ from homeassistant.exceptions import HomeAssistantError
 from .const import AVERAGE
 from .solar import Daylight, SolarForecast, sunny
 
+CHANGE_ONLY_LIGHT_MAX_AGE = 24 * 3600
+
 
 class SolarInputs:
     def __init__(self, runtime):
@@ -18,6 +20,7 @@ class SolarInputs:
         self.weather_status='No weather source'
         self.positions={}
         self.lights={}
+        self.duty_reductions = {}
 
     def signature(self):
         r=self.runtime
@@ -91,6 +94,7 @@ class SolarInputs:
         r=self.runtime
         self.features={rid:-1.0 for rid in self.rooms}
         self.features[AVERAGE]=-1.0
+        self.duty_reductions.clear()
         if not r.config['solar_enabled']:return
         if now-self.last_refresh>=900:
             self.last_refresh=now;self.discover_lights()
@@ -138,8 +142,11 @@ class SolarInputs:
                 try:
                     stamp=max(state.last_updated.timestamp(),getattr(state,'last_reported',state.last_updated).timestamp())
                     age=now-stamp
-                    stale=age>min(900,r.config['sensor_timeout_minutes']*60)
-                    if 0<=age<=min(900,r.config['sensor_timeout_minutes']*60):value=float(state.state)
+                    periodic = room.get("solar_sensor_reporting", "periodic") == "periodic"
+                    max_age = min(900, r.config["sensor_timeout_minutes"] * 60) if periodic else CHANGE_ONLY_LIGHT_MAX_AGE
+                    stale = age > max_age
+                    if age >= 0 and not stale:
+                        value = float(state.state)
                 except (ValueError,TypeError,AttributeError):pass
             artificial=any(not (s:=r.hass.states.get(e)) or s.state!='off' for e in self.lights.get(rid,[]))
             self.features[rid]=self.rooms[rid].observe(now,value,elevation,azimuth,clear,artificial)
@@ -149,6 +156,24 @@ class SolarInputs:
 
     def control_feature(self, rid):
         return max(0,self.features.get(rid,-1)) if self.runtime.config['solar_enabled'] else 0.0
+
+    def feedforward(self, rid, model, target):
+        """Record the sunlight reduction in the baseline sent to PID."""
+        runtime = self.runtime
+        self.duty_reductions[rid] = 0.0
+        if model is None or runtime.outdoor is None or runtime.applied.get(rid) != model.fitted_at:
+            return 0.0
+        feature = self.control_feature(rid)
+        demand = model.feedforward(target, runtime.outdoor, solar=feature)
+        if feature > 0 and model.solar_rate > 0:
+            self.duty_reductions[rid] = max(0.0, model.feedforward(target, runtime.outdoor) - demand)
+        return demand
+
+    def applied_duty_reduction(self, key, pid, members):
+        if not pid or not pid.terms.get("active") or self.runtime.config["shadow"]:
+            return 0.0
+        controllers = members if key == "_group" else [key]
+        return sum(self.duty_reductions.get(rid, 0.0) for rid in controllers) / max(1, len(controllers))
 
     def prediction(self, rid, when, now):
         # No speculative reduction of overnight/pre-sunrise heating. Today's
@@ -179,9 +204,11 @@ class SolarInputs:
             rooms.append({'id':rid,'name':room['name'],'sensor':room.get('solar_sensor',''),'status':status,
                 'model_validated':bool(model and model.solar_rate>0),'gain_c_per_hour':round(gain,3),
                 'light_feature':max(0,self.features.get(rid,-1)),
+                'sensor_reporting':room.get('solar_sensor_reporting','periodic'),
+                'night_baseline_samples':len(self.rooms[rid].night),
                 'forecast_improvement':model.solar_improvement if model else 0,
                 'room_lights':self.lights.get(rid,[])})
-        key,_,members=r.primary_controller()
+        key,pid,members=r.primary_controller()
         controllers=members if key=='_group' else [key] if key else []
         models=[r.model(rid,r.last_tick) for rid in controllers]
         validated=sum(bool(m and m.solar_rate>0) for m in models)
@@ -192,4 +219,5 @@ class SolarInputs:
         return {'enabled':enabled,'status':'Disabled' if not enabled else self.weather_status,
                 'weather_entity':r.config['solar_weather_entity'],'rooms':rooms,
                 'active_controller':key,'training_confidence':confidence,
+                'baseline_reduction_percent':round(100*self.applied_duty_reduction(key,pid,members),2),
                 'gain_c_per_hour':round(gain if enabled else 0,3)}
