@@ -92,6 +92,16 @@ async def test_night_weather_failure_and_light_outages_never_reduce_demand(hass)
         await r.solar.update(now+45)
         assert r.solar.control_feature('room')==0
         assert 'too old' in r.solar.rooms['room'].status
+        r.rooms[0]['solar_sensor_reporting']='on_change'
+        await r.solar.update(now+46)
+        assert r.solar.control_feature('room')==1
+        old_lux.last_reported=old_lux.last_updated=old-timedelta(days=1)
+        await r.solar.update(now+47)
+        assert r.solar.features['room']==-1
+        old_lux.last_reported=old_lux.last_updated=old
+        old_lux.attributes['restored']=True
+        await r.solar.update(now+48)
+        assert r.solar.features['room']==-1
     # Demand input returns to zero immediately when the light is unavailable.
     hass.states.async_set('sensor.lux','unavailable',{'device_class':'illuminance','unit_of_measurement':'lx'})
     await r.solar.update(now+60)
@@ -201,6 +211,15 @@ async def test_solar_summary_uses_the_dedicated_average_model(hass):
     assert summary['active_controller']==AVERAGE and summary['gain_c_per_hour']==.2
     assert summary['rooms'][0]['gain_c_per_hour']==.4
     assert summary['training_confidence']=='Validated'
+    r.outdoor=0
+    r.config['shadow']=False
+    r.applied[AVERAGE]=now
+    r.pids[AVERAGE].terms={'active':True}
+    demand=r.solar.feedforward(AVERAGE,r.models[AVERAGE],20)
+    assert demand==pytest.approx(.4)
+    assert r.solar.summary()['baseline_reduction_percent']==10
+    r.pids[AVERAGE].terms={'active':False}
+    assert r.solar.summary()['baseline_reduction_percent']==0
     r.solar.features[AVERAGE]=-1
     assert r.solar.summary()['gain_c_per_hour']==0
     r.config['solar_enabled']=False

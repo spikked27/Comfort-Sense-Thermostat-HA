@@ -61,7 +61,7 @@ const assert = require("node:assert/strict");
     rooms: [
       {
         id: "bedroom",
-        solar_lights_mode:"auto",solar_lights:[],
+        solar_lights_mode:"auto",solar_lights:[],solar_sensor_reporting:"periodic",
         name: "Bedroom",
         temperature_sensors: ["sensor.bedroom"],
         occupancy_sensors: ["binary_sensor.bedroom"],
@@ -72,7 +72,7 @@ const assert = require("node:assert/strict");
       },
       {
         id: "living",
-        solar_lights_mode:"auto",solar_lights:[],
+        solar_lights_mode:"auto",solar_lights:[],solar_sensor_reporting:"periodic",
         name: "Living Room",
         temperature_sensors: ["sensor.living"],
         occupancy_sensors: [],
@@ -495,6 +495,8 @@ const assert = require("node:assert/strict");
   assert.equal(await daylight.getByRole('option').filter({hasText:'Room daylight'}).count(),1);
   assert.equal(await daylight.getByRole('option').filter({hasText:'Furnace power'}).count(),0);
   await daylight.getByRole('option').filter({hasText:'Room daylight'}).click();
+  await page.locator('[data-field="rooms.0.solar_sensor_reporting"]').selectOption('on_change');
+  assert.equal(await page.locator('comfort-sense-panel').evaluate(el=>el.draft.rooms[0].solar_sensor_reporting),'on_change');
   const weather=page.locator('sense-entity-picker').filter({has:page.getByRole('combobox',{name:'Hourly weather forecast',exact:true})});
   await weather.getByRole('combobox').fill('Hourly');
   await weather.getByRole('option').filter({hasText:'Hourly home forecast'}).click();

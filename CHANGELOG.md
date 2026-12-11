@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2a1
+
+- Add a room light sensor reporting setting for sleepy sensors. Change-only readings remain usable for up to 24 hours while Home Assistant marks the sensor available. Regular-reporting sensors retain the freshness check.
+- Open dedicated live details from each Full card learning tile. Show PID validation and tracking, outdoor temperature and heat-loss evidence, solar training samples and sensor status, and the sunlight reduction applied to the heating baseline.
+
 ## 0.9.1a3
 
 - Clean up the Full-card popup after native Escape or scrim dismissal, including HA versions that retain the host’s reflected open attribute. Keep delayed close events from replaced dialog instances isolated.

@@ -187,8 +187,9 @@ const root=path.resolve(__dirname,'..');
     // Confidence is based on the accepted active model, never data readiness alone.
     await page.evaluate(async()=>{
       catalog.thermostats[0].tuning='sensor.upper_tuning';
-      h.states['sensor.upper_tuning']={state:'establishing',attributes:{data_readiness_percent:100,controllers:{living:{selected:true,name:'Living room',next_step:'Previous model retained'}}}};
-      h.states['climate.upper'].attributes.solar_gain={enabled:true,training_confidence:'Learning',gain_c_per_hour:.2,rooms:[{name:'Living room',status:'Waiting for daylight'}]};
+      h.states['sensor.upper_tuning']={state:'establishing',attributes:{data_readiness_percent:100,controllers:{living:{selected:true,name:'Living room',daylight_sample_count:71,next_step:'Previous model retained'}}}};
+      h.states['sensor.living_lux']={state:'312',attributes:{friendly_name:'Living room lux'}};
+      h.states['climate.upper'].attributes.solar_gain={enabled:true,training_confidence:'Learning',gain_c_per_hour:.2,baseline_reduction_percent:4,rooms:[{id:'living',name:'Living room',sensor:'sensor.living_lux',sensor_reporting:'on_change',status:'Waiting for daylight'}]};
       h.states['climate.upper'].attributes.outdoor_compensation={status:'Learned',applied_duty_percent:12};
       card.setConfig({layout:'full'});card.hass=h;await card._loadCatalog();card._tab='overview';card._showPage();
     });
@@ -196,7 +197,31 @@ const root=path.resolve(__dirname,'..');
     assert.equal(await page.locator('[data-learning="0-outdoor"] strong').textContent(),'Validated');
     assert.equal(await page.locator('[data-learning="0-solar"] strong').textContent(),'Learning');
     assert.equal(await page.locator('[data-learning="0-solar-gain"] strong').textContent(),'+0.4°F/h');
-    await page.locator('[data-learning="0-pid"]').click();assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.upper_tuning');
+    await page.evaluate(()=>{
+      document.body.addEventListener('show-dialog',async e=>{
+        if(e.detail.dialogTag!=='comfort-sense-learning-dialog')return;
+        window.learningPopup??=document.createElement(e.detail.dialogTag);
+        document.body.append(learningPopup);
+        await learningPopup.showDialog(e.detail.dialogParams);
+      });
+      document.body.addEventListener('hass-more-info',e=>{if(e.target===window.learningPopup)more.push({entity:e.detail.entityId});});
+    });
+    const learningPopup=page.locator('comfort-sense-learning-dialog');
+    for(const [tile,detail] of [['pid','Previous model retained'],['outdoor','Heat-loss compensation'],
+      ['solar','Only when lux changes'],['solar-gain','4 percentage points']]){
+      await page.locator('[data-learning="0-'+tile+'"]').click();
+      await learningPopup.getByText(detail,{exact:true}).waitFor();
+      if(tile==='solar'){
+        await page.evaluate(()=>{
+          h.states['sensor.living_lux']={...h.states['sensor.living_lux'],state:'325'};
+          learningPopup.hass={...h};
+        });
+        await learningPopup.getByText('325 lx',{exact:true}).waitFor();
+        await learningPopup.getByRole('button',{name:'Living room light sensor',exact:true}).click();
+        assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.living_lux');
+      }
+      await learningPopup.getByRole('button',{name:'Close learning details',exact:true}).click();
+    }
     await page.evaluate(()=>{h.states['climate.upper']={...h.states['climate.upper'],state:'unavailable'};card.hass={...h};});
     assert.equal(await page.locator('[data-learning="0-pid"] strong').textContent(),'Unavailable');
     await page.evaluate(()=>{h.states['climate.upper'].state='heat';card.hass={...h};});

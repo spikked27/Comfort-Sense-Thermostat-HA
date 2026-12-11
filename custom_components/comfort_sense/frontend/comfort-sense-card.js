@@ -4,6 +4,9 @@
   const number = v => v === null || v === undefined || v === '' || ['unknown','unavailable'].includes(v) ? null : Number.isFinite(Number(v)) ? Number(v) : null;
   const icon = name => '<ha-icon icon="mdi:' + name + '"></ha-icon>';
   const names = {comfort:'Comfort',away:'Away',sleep:'Sleep',boost:'Boost',manual:'Manual'};
+  const learningLabels = {'solar-gain':'Solar gain',pid:'PID confidence',solar:'Solar confidence',outdoor:'Outdoor confidence'};
+  const tuningLabels = {learning:'Learning',early_tuning:'Early tuning',validated:'Validated',establishing:'Establishing',
+    refining:'Refining',fine_tuning:'Fine tuning',manual:'Manual',mixed:'Mixed',paused:'Paused',no_active_room:'No active room'};
   const roomColors = ['#6ff5df','#c5abff','#ffd28b','#83bfff','#ffa0cf','#b6e777','#d1dfed','#ffad80'];
   const CSS = [
     ':host{display:block;color:#edf1f0;background:#000;--cs-accent:#f1a071;--cs-teal:#7bd5c8;--cs-muted:#91999c;--cs-edge:#252a2d;font-family:var(--paper-font-body1_-_font-family,Roboto,Arial,sans-serif)}',
@@ -120,6 +123,7 @@
       const f=view.focus;if(!f)return;
       const index=this._config.zones.findIndex(z=>z.entity===f.zoneEntity);
       let selector=f.chart?'[data-chart="'+index+'-'+f.chart.split('-').slice(1).join('-')+'"]':
+        f.learning?'[data-learning="'+index+'-'+f.learning.slice(f.learning.indexOf('-')+1)+'"]':
         f.source!==undefined?'[data-source="'+index+'"]':f.action?'[data-action="'+f.action+'"][data-index="'+index+'"]':
         f.entity?'[data-entity="'+window.CSS.escape(f.entity)+'"]':null;
       if(selector)this._query(selector)?.focus({preventScroll:true});
@@ -261,7 +265,7 @@
         '<button class="occupancy-setting info" data-occupancy-setting="'+key+'" data-entity="'+esc(z.minimum_occupancy||z.entity)+'" hidden></button>'+
         '<div class="rooms">'+this._rooms(z).map((r,j)=>this._roomMarkup(r,i,j)).join('')+'</div>'+
         '<button class="tuning info" data-tuning="'+key+'" hidden></button>'+
-        '<div class="learning-grid" aria-label="Learning and solar gain">'+[['solar-gain','Solar gain'],['pid','PID confidence'],['solar','Solar confidence'],['outdoor','Outdoor confidence']].map(([id,label])=>'<button class="learning-cell info" data-learning="'+key+'-'+id+'" data-entity="'+esc(id==='solar-gain'||id==='solar'?z.entity:z.tuning||z.entity)+'"><small>'+label+'</small><strong>—</strong></button>').join('')+'</div>'+
+        '<div class="learning-grid" aria-label="Learning and solar gain">'+Object.entries(learningLabels).map(([id,label])=>'<button class="learning-cell info" aria-haspopup="dialog" data-learning="'+key+'-'+id+'"><small>'+label+'</small><strong>—</strong></button>').join('')+'</div>'+
         (this._config.expand_on_tap?'<button class="expand-card" data-action="expand" data-index="'+key+'">Full thermostat controls'+icon('arrow-expand')+'</button>':'')+
         '<div class="chart-block"><div class="chart-title"><span>Temperature</span><div class="legend"><span><i></i>Room</span><span><i class="target-key"></i>Target</span>'+this._heatLegend(z)+'</div></div><div class="graph" data-chart="'+key+'-temperature"></div></div></section>';
     }
@@ -341,7 +345,7 @@
       const unavailable=!state||['unknown','unavailable'].includes(state.state);
       const a=state?.attributes||{},t=this._state(zone.tuning),d=t?.attributes||{},solar=a.solar_gain||{};
       const active=Object.values(d.controllers||{}).filter(r=>r.selected);
-      const pid={learning:'Learning',early_tuning:'Early tuning',validated:'Validated',establishing:'Establishing',refining:'Refining',fine_tuning:'Fine tuning',manual:'Manual',mixed:'Mixed',paused:'Paused',no_active_room:'No active room'}[t?.state]||'Unavailable';
+      const pid=tuningLabels[t?.state]||'Unavailable';
       const pidDetail=active.map(r=>r.name+': '+(r.fit_explanation||r.next_step||r.last_fit_result||'Collecting observations')).join('\n');
       const out=a.outdoor_compensation||{};
       const outdoor=out.status==='Learned'?'Validated':out.status==='Partly learned'?'Partial':/Manual/.test(out.status)?'Manual':/unavailable/i.test(out.status)?'Unavailable':/No outdoor/.test(out.status)?'No sensor':'Learning';
@@ -367,7 +371,6 @@
         node.querySelector('strong').textContent=data.unavailable?'Unavailable':data[id].value;
         node.title=data.unavailable?'Waiting for the thermostat':data[id].detail;
         node.dataset.confidence=data.unavailable?'Unavailable':data[id].value;
-        node.dataset.entity=id==='solar'||id==='solar-gain'?zone.entity:zone.tuning||zone.entity;
       }
     }
     _update(force=false) {
@@ -485,6 +488,16 @@
         if(zone&&(!event.target.closest('button,select,a')||event.target.closest('.reading,.zone-title,.following')||action?.dataset.action==='expand')){
           this._openFull(Number(zone.dataset.zone));return;
         }
+      }
+      const learning=event.target.closest('[data-learning]')?.dataset.learning;
+      if (learning) {
+        const [, index, kind] = /^(\d+)-(.+)$/.exec(learning);
+        const zone = this._config.zones[Number(index)];
+        this.dispatchEvent(new CustomEvent('show-dialog', {bubbles:true, composed:true, detail:{
+          dialogTag:'comfort-sense-learning-dialog', dialogImport:()=>Promise.resolve(),
+          dialogParams:{zone, kind, hass:this._hass}
+        }}));
+        return;
       }
       const info=event.target.closest('[data-entity]');if(info?.dataset.entity){this._more(info.dataset.entity);return;}
       const b=event.target.closest('button');if(!b||b.disabled)return;
@@ -763,16 +776,26 @@
   // Browser Mod dependency, household broadcast, or nested native <dialog>.
   class ComfortSenseCardDialog extends HTMLElement {
     constructor(){super();this.attachShadow({mode:'open'});}
-    set hass(value){this._hass=value;if(this._card)this._card.hass=value;}
+    set hass(value){this._hass=value;if(this._card)this.updateContent();}
+    updateContent(){this._card.hass=this._hass;}
+    createContent(params){
+      const card=document.createElement('comfort-sense-full-card');
+      card.setConfig(params.config);
+      return card;
+    }
+    title(){return 'Comfort Sense';}
+    closeLabel(){return 'Close thermostat';}
     // Card Mod observes HA dialog hosts through Lit's update interface. This
     // vanilla host delegates it to the actual HA dialog instead of patching HA.
     requestUpdate(){this.shadowRoot.querySelector('ha-dialog')?.requestUpdate?.();}
     get updateComplete(){return this.shadowRoot.querySelector('ha-dialog')?.updateComplete||Promise.resolve(true);}
     async showDialog(params){
-      this.hass=params.hass||this._hass;
-      this.shadowRoot.innerHTML='<style>:host{--ha-dialog-surface-background:#000;--ha-dialog-width-md:780px;--mdc-dialog-min-width:min(780px,95vw);--mdc-dialog-max-width:95vw;--dialog-content-padding:0;color:#edf1f0}ha-dialog{--ha-dialog-max-width:95vw}button{color:#d9e7e3;background:transparent;border:0;font-size:24px;padding:8px;cursor:pointer}</style><ha-dialog header-title="Comfort Sense" heading="Comfort Sense" width="medium"><button slot="headerNavigationIcon" aria-label="Close thermostat">×</button></ha-dialog>';
+      this._hass=params.hass||this._hass;
+      const title=esc(this.title(params));
+      this.shadowRoot.innerHTML='<style>:host{--ha-dialog-surface-background:#000;--ha-dialog-width-md:780px;--mdc-dialog-min-width:min(780px,95vw);--mdc-dialog-max-width:95vw;--dialog-content-padding:0;color:#edf1f0}ha-dialog{--ha-dialog-max-width:95vw}button[slot]{color:#d9e7e3;background:transparent;border:0;font-size:24px;min-width:40px;min-height:40px;position:relative;cursor:pointer}</style><ha-dialog header-title="'+title+'" heading="'+title+'" width="medium"><button slot="headerNavigationIcon" aria-label="'+esc(this.closeLabel())+'">×</button></ha-dialog>';
       const dialog=this.shadowRoot.querySelector('ha-dialog');
-      this._card=document.createElement('comfort-sense-full-card');this._card.setConfig(params.config);this._card.hass=this._hass;
+      this._card=this.createContent(params);
+      this.updateContent();
       dialog.append(this._card);
       this.shadowRoot.querySelector('button').onclick=()=>this.closeDialog();
       dialog.addEventListener('closed',()=>{
@@ -791,6 +814,185 @@
     }
   }
   if(!customElements.get('comfort-sense-card-dialog'))customElements.define('comfort-sense-card-dialog',ComfortSenseCardDialog);
+
+  const displayNumber=(value,unit='',digits=1)=>{
+    const parsed=number(value);
+    return parsed===null?'—':String(Number(parsed.toFixed(digits)))+unit;
+  };
+  const diagnosticRows=rows=>'<dl>'+rows.map(([label,value])=>
+    '<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
+  const diagnosticSection=(title,rows,note='')=>'<section><h3>'+esc(title)+'</h3>'+
+    diagnosticRows(rows)+(note?'<p>'+esc(note)+'</p>':'')+'</section>';
+
+  class ComfortSenseLearningDialog extends ComfortSenseCardDialog {
+    title({kind}){return learningLabels[kind]||'Learning details';}
+    closeLabel(){return 'Close learning details';}
+    createContent({zone,kind}){
+      this.zone=zone;
+      this.kind=kind;
+      this.rendered='';
+      const content=document.createElement('div');
+      content.className='learning-details';
+      const style=document.createElement('style');
+      style.textContent=`
+        .learning-details{padding:12px clamp(14px,4vw,24px) 24px;color:#edf1f0;font:14px/1.45 var(--primary-font-family,Roboto,Arial,sans-serif)}
+        .learning-details h2{font-size:19px;margin:0 0 4px;font-weight:600}
+        .learning-details h3{font-size:15px;margin:0 0 8px;font-weight:600;color:#cdeee7}
+        .learning-details p{margin:6px 0;color:#b1c1c2;overflow-wrap:anywhere}
+        .learning-details section{margin-top:12px;padding:12px 14px;border:1px solid #243031;border-radius:12px;background:#0c1112}
+        .learning-details dl{margin:0}
+        .learning-details dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:5px 0;border-bottom:1px solid #243031}
+        .learning-details dl div:last-child{border:0}
+        .learning-details dt{color:#adbcbd}
+        .learning-details dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+        .learning-details button[data-entity]{margin:8px 8px 0 0;min-height:38px;padding:6px 10px;border:1px solid #2e4542;border-radius:9px;color:#ace7db;background:#112120;font:inherit;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+        .learning-details button:focus-visible{outline:2px solid #6ff5df;outline-offset:2px}
+      `;
+      this.shadowRoot.append(style);
+      content.addEventListener('click',event=>{
+        const entityId=event.target.closest('button[data-entity]')?.dataset.entity;
+        if(entityId)this.dispatchEvent(new CustomEvent('hass-more-info',{bubbles:true,composed:true,detail:{entityId}}));
+      });
+      return content;
+    }
+    state(id){return this._hass?.states?.[id];}
+    entityButton(id,label){
+      const state=this.state(id);
+      return state?'<button data-entity="'+esc(id)+'">'+esc(label||state.attributes.friendly_name||id)+'</button>':'';
+    }
+    time(value){
+      const timestamp=typeof value==='number'?value*1000:Date.parse(value);
+      if(!Number.isFinite(timestamp))return '—';
+      return new Intl.DateTimeFormat(this._hass?.locale?.language||'en-US',{
+        dateStyle:'medium',timeStyle:'short',timeZone:this._hass?.config?.time_zone
+      }).format(timestamp);
+    }
+    pidDetails(tuning){
+      const a=tuning?.attributes||{};
+      const rows=Object.values(a.controllers||{}).sort((x,y)=>Number(y.selected)-Number(x.selected));
+      const sections=rows.map(row=>{
+        const adjust=row.automatic_adjustment||{};
+        const evidence=[
+          ['Status',tuningLabels[row.status]||'Learning'],
+          ['Accepted model',row.model_applied?'Applied':row.last_validated?'Available':'Collecting'],
+          ['Samples',displayNumber(row.sample_count,'',0)],
+          ['Observation span',displayNumber(row.observation_span_hours,' h')],
+          ['Heating transitions',displayNumber(row.heating_transitions,'',0)]
+        ];
+        if(row.last_validated)evidence.push(
+          ['Last validated',this.time(row.last_validated)],
+          ['Temperature-rate prediction error',displayNumber(row.prediction_rate_rmse,' '+row.prediction_rate_unit,2)],
+          ['Model validation improvement',displayNumber(row.validation_improvement_percent,'%')]
+        );
+        if(adjust.stage)evidence.push(
+          ['Automatic adjustment',tuningLabels[adjust.stage]||adjust.stage],
+          ['Successful tracking',displayNumber(adjust.successful_tracking_hours,' h')]
+        );
+        return diagnosticSection(row.name+(row.selected?' · Active source':''),evidence,
+          [row.last_fit_result,row.fit_explanation||row.next_step].filter(Boolean).join('. '));
+      }).join('');
+      return '<p>'+esc(a.learning_paused_reason||tuningLabels[tuning?.state]||'Tuning status unavailable')+
+        '</p>'+sections+this.entityButton(this.zone.tuning,'PID tuning sensor');
+    }
+    outdoorDetails(climate,tuning,unit){
+      const outdoor=climate.outdoor_compensation||{}, a=tuning?.attributes||{};
+      let temperature=number(climate.outdoor_temperature);
+      if(temperature!==null&&unit!==climate.outdoor_temperature_unit){
+        if(unit==='°F')temperature=temperature*1.8+32;
+        else if(unit==='K')temperature+=273.15;
+      }
+      const coefficient=number(outdoor.coefficient);
+      const perDegree=coefficient===null?null:100*coefficient/(unit==='°F'?1.8:1);
+      const rows=[
+        ['Status',outdoor.status||'Waiting for a heat-loss model'],
+        ['Outdoor temperature',displayNumber(temperature,unit)],
+        ['Learned heat-loss coefficient',displayNumber(perDegree,' pp/'+unit,2)],
+        ['Baseline before solar',displayNumber(climate.shadow_mode?null:outdoor.baseline_before_solar_percent,'%')],
+        ['Baseline sent to PID',displayNumber(climate.shadow_mode?null:outdoor.applied_duty_percent,'%')],
+        ['Requested heat',displayNumber(climate.requested_duty_percent,'%')]
+      ];
+      const active=Object.values(a.controllers||{}).filter(row=>row.selected);
+      return diagnosticSection('Heat-loss compensation',rows,
+        'The coefficient estimates how many percentage points of baseline demand each degree of indoor–outdoor difference adds. PID and room protection determine the final request.')+
+        active.map(row=>diagnosticSection(row.name,[
+          ['Heat-loss model',row.outdoor_model_validated?'Validated':'Learning'],
+          ['Outdoor range observed',displayNumber(row.outdoor_temperature_range,' '+unit)],
+          ['Last model fit',this.time(row.last_validated)]
+        ],row.outdoor_model_validated?'':row.next_step)).join('')+
+        this.entityButton(this.zone.outdoor||a.outdoor_sensor,'Outdoor temperature sensor');
+    }
+    solarDetails(climate,tuning,unit){
+      const solar=climate.solar_gain;
+      if(!solar)return '<p>Solar diagnostics are unavailable.</p>';
+      if(!solar.enabled)return '<p>Solar gain is off for this thermostat.</p>';
+      const models=tuning?.attributes?.controllers||{};
+      const scale=unit==='°F'?1.8:1;
+      const rate=value=>displayNumber(number(value)===null?null:value*scale,' '+unit+'/h',2);
+      const learning=this.kind==='solar';
+      const rows=[
+        ['Estimated warming',rate(solar.gain_c_per_hour)],
+        ['Baseline reduction',displayNumber(solar.baseline_reduction_percent,' percentage points',2)],
+        ['Requested heat',displayNumber(climate.requested_duty_percent,'%')],
+        ['Weather',solar.status||'Unavailable']
+      ];
+      let message='The baseline reduction is the amount credited to sunlight before PID and room protection.';
+      if(number(solar.baseline_reduction_percent)===null)message='Baseline reduction will appear when the updated integration loads.';
+      const overview=learning?diagnosticSection('Solar model',[
+        ['Training',solar.training_confidence||'Learning'],
+        ['Weather',solar.status||'Unavailable']
+      ],'Comfort Sense compares predictions on held-back observations before crediting sunlight.'):
+        diagnosticSection('Effect on heating',rows,message);
+      return overview+
+        (solar.rooms||[]).map(room=>{
+          const state=this.state(room.sensor);
+          const model=models[room.id];
+          const blockers=(room.room_lights||[]).map(id=>this.state(id)).filter(light=>light&&light.state!=='off');
+          const roomRows=[
+            ['Status',room.status||'Unavailable'],
+            ['Model',room.model_validated?'Validated':room.sensor?'Learning':'No light sensor'],
+            ['Estimated warming',rate(room.gain_c_per_hour)]
+          ];
+          if(room.sensor)roomRows.push(
+            ['Illuminance',displayNumber(state?.state,' lx',0)],
+            ['Last HA light update',this.time(state?.last_reported||state?.last_updated)]
+          );
+          if(learning&&room.sensor)roomRows.push(
+            ['Reporting',room.sensor_reporting==='on_change'?'Only when lux changes':'Regular updates'],
+            ['Night baseline readings',displayNumber(room.night_baseline_samples,'',0)],
+            ['Daylight training samples',displayNumber(model?.daylight_sample_count,'',0)]
+          );
+          if(room.status?.startsWith('Room lights on')&&blockers.length)roomRows.push(['Lights blocking observations',
+            blockers.map(light=>light.attributes.friendly_name||light.entity_id).join(', ')]);
+          if(learning&&room.model_validated)roomRows.push(['Validation improvement from sunlight',
+            displayNumber(number(room.forecast_improvement)===null?null:100*room.forecast_improvement,'%')]);
+          return diagnosticSection(room.name,roomRows,learning&&!room.model_validated?model?.last_fit_result:'')+
+            this.entityButton(room.sensor,room.name+' light sensor');
+        }).join('')+
+        (learning&&solar.active_controller==='_average'?diagnosticSection('Average controller',[
+          ['Daylight training samples',displayNumber(models._average?.daylight_sample_count,'',0)]
+        ],models._average?.last_fit_result):'')+
+        this.entityButton(solar.weather_entity,'Weather source');
+    }
+    updateContent(){
+      const state=this.state(this.zone.entity),a=state?.attributes||{};
+      const tuning=this.state(this.zone.tuning);
+      const unit=a.temperature_unit||this._hass?.config?.unit_system?.temperature||'°C';
+      const summary='<h2>'+esc(a.friendly_name||this.zone.name)+'</h2>';
+      const unavailable=!state||['unknown','unavailable'].includes(state.state);
+      const detail=unavailable?'<p>Waiting for the thermostat to become available.</p>':
+        '<p>Following '+esc(a.active_room||'no active room')+'</p>'+
+        (this.kind==='pid'?this.pidDetails(tuning):this.kind==='outdoor'?this.outdoorDetails(a,tuning,unit):this.solarDetails(a,tuning,unit));
+      const markup=summary+detail;
+      if(markup===this.rendered)return;
+      const active=this.shadowRoot.activeElement;
+      const entity=this._card.contains(active)?active.dataset.entity:null;
+      this._card.innerHTML=markup;
+      if(entity)[...this._card.querySelectorAll('[data-entity]')].find(b=>b.dataset.entity===entity)?.focus({preventScroll:true});
+      this.rendered=markup;
+    }
+  }
+  if(!customElements.get('comfort-sense-learning-dialog'))
+    customElements.define('comfort-sense-learning-dialog',ComfortSenseLearningDialog);
 
   class ComfortSenseCardEditor extends HTMLElement {
     constructor(){super();this.attachShadow({mode:'open'});}
