@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3a1
+
+- Add a Learning tab to the Comfort Sense sidebar with live PID, outdoor compensation and solar status, sample counts, validation error and tuning progress for each room and Average.
+- Collapse learning and compensation details by default on Full cards. Expanded cards retain their disclosure state through live updates and thermostat discovery.
+
 ## 0.9.2a1
 
 - Add a room light sensor reporting setting for sleepy sensors. Change-only readings remain usable for up to 24 hours while Home Assistant marks the sensor available. Regular-reporting sensors retain the freshness check.
