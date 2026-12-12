@@ -9,6 +9,7 @@ const newId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 const tabs = [
   ["overview", "Overview"],
+  ["learning", "Learning"],
   ["rooms", "Rooms"],
   ["schedules", "Schedules"],
   ["solar", "Solar gain"],
@@ -27,7 +28,7 @@ const css = `
 main{max-width:1160px;padding:24px 24px 35px}.heading{margin-bottom:18px}h1{font-size:27px}.intro{font-size:13px}.card{padding:20px;border-radius:15px}.cardhead{margin-bottom:16px}.cardhead h2{font-size:17px}.status-banner{display:flex;align-items:center;gap:14px;padding:18px 20px;border:1px solid var(--cs-line);border-radius:15px;background:var(--cs-surface);margin-bottom:14px}.status-banner.error{border-inline-start:4px solid var(--cs-error)}.status-banner.good{border-inline-start:4px solid var(--cs-accent)}.status-banner.warning{border-inline-start:4px solid var(--cs-warn)}.status-banner h2{font-size:21px}.status-banner p{margin:4px 0 0;font-size:13px;color:var(--cs-muted)}.status-mark{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:var(--cs-soft);font-weight:800;flex-shrink:0}.status-banner.error .status-mark{color:var(--cs-error)}.comfort-strip{display:grid;grid-template-columns:1fr 1fr 2fr;align-items:center;gap:18px;padding:18px 20px;background:var(--cs-surface);border:1px solid var(--cs-line);border-radius:15px;margin-bottom:14px}.comfort-strip .label{display:block;font-size:11px;letter-spacing:.06em}.comfort-strip strong{display:block;font-size:33px;line-height:1.2;letter-spacing:-1px;margin-top:4px}.comfort-strip strong small{font-size:17px;font-weight:500;color:var(--cs-muted);letter-spacing:0}.comfort-source b{font-size:18px;display:block;margin:3px 0}.comfort-source>span:last-child{font-size:12px}.readiness{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}.readiness-item{background:var(--cs-surface);border:1px solid var(--cs-line);border-radius:12px;padding:12px 14px;text-align:left;color:inherit;min-width:0}.readiness-name{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--cs-muted);margin-bottom:5px}.readiness-item>strong{display:block;font-size:16px}.readiness-item>small{display:block;font-size:11px;color:var(--cs-muted);margin-top:4px}.readiness-dot{font-weight:800;color:var(--cs-muted)}.readiness-dot.good{color:var(--cs-accent)}.readiness-dot.error{color:var(--cs-error)}.section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:24px 0 12px}.section-heading h2{font-size:18px}.room-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.compact-room{border:1px solid var(--cs-line);border-radius:13px;background:var(--cs-surface);padding:15px 17px}.compact-room.selected-room{border-color:var(--cs-accent)}.compact-room h3{margin:0;font-size:16px}.compact-room .row{flex-wrap:wrap;gap:8px}.compact-room .room-reading{font-size:28px;letter-spacing:-1px}.room-reading small{font-size:15px;color:var(--cs-muted);font-weight:500;margin-left:3px}.compact-room .muted{font-size:12px}.next-card{margin-top:16px}.next-card .cardhead{margin-bottom:10px}.next-card p{margin-bottom:0}.disclosure{margin-top:16px}.disclosure>summary{display:flex;align-items:center;gap:12px;color:inherit;list-style:none;min-height:30px}.disclosure>summary::-webkit-details-marker{display:none}.disclosure>summary::after{content:"⌄";margin-inline-start:auto;font-size:18px;color:var(--cs-muted)}.disclosure[open]>summary::after{content:"⌃"}.summary-value{font-size:12px;color:var(--cs-muted);font-weight:400}.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.detail-grid strong{display:block;font-size:14px}.attention-list{background:var(--cs-surface);border:1px solid var(--cs-line);border-radius:12px;margin-bottom:16px;padding:0 16px}.attention-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--cs-line)}.attention-item:last-child{border:0}.attention-item strong,.attention-item span{display:block}.attention-item strong{font-size:13px}.attention-item span{font-size:12px;color:var(--cs-muted);margin-top:3px}.attention-item .button{flex-shrink:0;font-size:12px}.page-summary{display:flex;align-items:center;gap:12px;margin-bottom:18px;color:var(--cs-muted);font-size:12px;flex-wrap:wrap}.room-editors{align-items:start}.room-snapshot{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--cs-line);color:var(--cs-muted);font-size:12px}.room-snapshot>span:first-child{font-size:22px;color:var(--primary-text-color);font-weight:650}.field-head{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-bottom:7px}.field-head>label{font-weight:650}.requirement{font-size:10px;font-weight:600;background:var(--cs-soft);color:var(--cs-muted);border-radius:5px;padding:3px 6px;white-space:nowrap}.input-status{display:block;font-size:12px;margin-top:7px;color:var(--cs-muted)}.input-status.good{color:var(--cs-accent)}.input-status.warning{color:var(--primary-text-color);font-weight:600}.room-options{padding-top:12px;margin-top:12px}.room-options summary{font-size:12px;font-weight:500}.room-editor details>summary{font-size:13px}.notice{background:var(--cs-soft);border-radius:10px;padding:12px 14px;margin:14px 0;font-size:13px}.notice>strong,.notice>span{display:block}.notice>span{font-size:12px;color:var(--cs-muted);margin-top:4px}.notice.warning{border-inline-start:3px solid var(--cs-warn)}.compact-copy,.routine-copy{font-size:14px;margin:0;color:var(--cs-muted)}.external-card{margin-top:16px}.external-card .plan span{display:block}.routine-summary .cardhead{margin-bottom:8px}.compact-empty{text-align:left;padding:16px;border:1px dashed var(--cs-line);border-radius:12px;background:var(--cs-surface);font-size:13px}.schedule-editors{align-items:start}.schedule-editor{margin-top:0}.alarm-card{margin-top:20px}.eyebrow{font-size:11px;display:block;color:var(--cs-muted);margin-bottom:4px}.mode-caption{font-size:12px;color:var(--cs-muted)}.preset-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.preset-tile{padding:14px;border-radius:11px;background:var(--cs-soft)}.preset-tile input{font-size:24px;font-weight:650}.preset-tile .field>span:first-child{font-size:12px;color:var(--cs-muted)}.footer{gap:12px}.footer .savehint{font-size:12px}details>summary{line-height:1.5}nav button{min-height:44px}
 @media(max-width:850px){.readiness{grid-template-columns:repeat(2,minmax(0,1fr))}.status-banner{align-items:flex-start;flex-wrap:wrap}.status-banner>.button{margin-left:46px}.preset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:580px){main{padding:18px 16px 25px}.heading h1{font-size:24px}.heading{gap:8px}.heading>div{flex-basis:210px}.card{padding:17px}.status-banner{padding:14px;gap:10px}.status-banner h2{font-size:19px}.status-banner>.grow{flex:1 1 calc(100% - 44px)}.status-banner>.button{margin-left:42px;font-size:12px;min-height:38px;padding:8px 12px}.comfort-strip{grid-template-columns:1fr 1fr;gap:10px;padding:14px 16px}.comfort-source{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--cs-line)}.comfort-source b{font-size:14px;margin:0}.comfort-source .label{font-size:10px}.comfort-source>span:last-child{margin-left:auto;font-size:11px}.comfort-strip strong{font-size:29px}.readiness{gap:8px}.readiness-item{padding:10px 12px}.readiness-item strong{font-size:14px}.readiness-item small{font-size:10px}.section-heading{margin-top:20px}.section-heading>.muted{font-size:11px}.room-overview{grid-template-columns:1fr}.compact-room{padding:12px 14px}.attention-item{align-items:flex-start;flex-wrap:wrap;gap:5px}.attention-item .button{padding:3px 0;min-height:28px}.cardhead{gap:8px;flex-wrap:wrap}.cardhead h2{flex:initial}.summary-value{font-size:11px}.disclosure>summary{align-items:flex-start;flex-wrap:wrap;gap:5px}.disclosure>summary>span:first-child{flex:1 1 180px}.disclosure>summary>span.summary-value{flex:1 1 auto}.disclosure>summary::after{flex:0 0 15px}.disclosure>summary{min-height:35px}.detail-grid{grid-template-columns:1fr}.preset-grid{gap:10px}.preset-tile{padding:10px}.preset-tile input{font-size:22px}.top{padding:10px 16px}.top select{max-width:130px}nav{display:flex;gap:18px;padding:0 12px;overflow-x:auto;scrollbar-width:none}nav button{flex:none}nav button{font-size:11px;padding:12px 2px;letter-spacing:-.1px}.sub{display:none}}
-
+.learning-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:12px}.learning-metrics strong{display:block}
 `;
 
 class SenseEntityPicker extends HTMLElement {
@@ -186,7 +187,7 @@ class ComfortSensePanel extends HTMLElement {
         this.lastClimate = climate;
         this.updateOverview();
       }
-    }
+    } else if (this.tab === "learning") this.updateLearning();
   }
   get entry() {
     return this.data?.entries.find((e) => e.entry_id === this.entryId) || this.data?.entries[0];
@@ -203,7 +204,11 @@ class ComfortSensePanel extends HTMLElement {
     if (!this._hass || this.loading) return;
     this.loading = true;
     try {
-      let data = await this._hass.callWS({ type: "comfort_sense/console" });
+      const [data, catalog] = await Promise.all([
+        this._hass.callWS({ type: "comfort_sense/console" }),
+        this._hass.callWS({ type: "comfort_sense/dashboard" }).catch(() => null),
+      ]);
+      if (Array.isArray(catalog?.thermostats)) this.thermostats = catalog.thermostats;
       this.data = data;
       if (!this.entryId && data.entries[0]) this.entryId = data.entries[0].entry_id;
       if (!this.dirty) {
@@ -213,7 +218,7 @@ class ComfortSensePanel extends HTMLElement {
       }
       this.error = "";
       if (!quiet || this.tab === "overview") this.render();
-      else {this.updateTop();this.updateSolar();}
+      else {this.updateTop();this.updateSolar();this.updateLearning();}
     } catch (e) {
       this.error = e.message || "Unable to load Comfort Sense. Check the integration is loaded.";
       if (!quiet) this.render();
@@ -289,6 +294,95 @@ class ComfortSensePanel extends HTMLElement {
       observed: a.observed_relay_on,
       target_origin: a.target_origin || e.live.target_origin,
     };
+  }
+  learning() {
+    this.lastLearningMarkup = this.learningReport();
+    return this.heading("Learning", "Track what Comfort Sense has observed, validated and applied.")+
+      `<div data-learning-report>${this.lastLearningMarkup}</div>`;
+  }
+  learningReport() {
+    const entry = this.entry;
+    const tuning = this.thermostats?.find((z) => z.entity === entry.climate_entity)?.tuning;
+    const sensor = this._hass.states?.[tuning];
+    const climate = this._hass.states?.[entry.climate_entity];
+    const available = (s) => s && !["unknown", "unavailable"].includes(s.state);
+    const report = available(sensor) ? sensor.attributes : {};
+    const live = available(climate) ? climate.attributes : {};
+    const solar = live.solar_gain || {};
+    const outdoor = live.outdoor_compensation || {};
+    const format = (n, unit = "") => Number.isFinite(n)
+      ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) + unit : "—";
+    const metric = (label, value) =>
+      `<div><span class="label">${label}</span><strong>${escapeHTML(value)}</strong></div>`;
+    const summary = (label, state, detail) =>
+      `<section class="card"><h2>${label}</h2><p><strong>${escapeHTML(state)}</strong></p><p class="state-note">${escapeHTML(detail)}</p></section>`;
+    const phase = (value) => ({
+      learning: "Collecting", early_tuning: "Early tuning", validated: "Validated",
+      establishing: "Establishing", refining: "Refining", fine_tuning: "Fine tuning",
+      manual: "Manual", mixed: "Mixed", paused: "Paused", no_active_room: "No active room",
+    })[value];
+    const highlights = [
+      summary("PID tuning", phase(sensor?.state) || "Waiting for status",
+        report.learning_paused_reason || (report.total_controllers
+          ? `${report.validated_controllers} of ${report.total_controllers} controllers validated`
+          : "Learning status is temporarily unavailable.")),
+      summary("Outdoor compensation", outdoor.status || report.outdoor_compensation_status || "Waiting for status",
+        Number.isFinite(outdoor.applied_duty_percent)
+          ? `${format(outdoor.applied_duty_percent, "%")} baseline heat demand`
+          : "Outdoor heat-loss model"),
+      summary("Solar gain", solar.enabled ? solar.training_confidence || "Collecting"
+        : entry.config.solar_enabled ? "Waiting for status" : "Off",
+        solar.enabled && Number.isFinite(solar.baseline_reduction_percent)
+          ? `${solar.status || "Enabled"} · ${format(solar.baseline_reduction_percent)} percentage points of baseline reduction`
+          : solar.status || (entry.config.solar_enabled ? "Waiting for live solar status" : "Sunlight compensation disabled")),
+    ].join("");
+    const controllers = [...entry.config.rooms, { id: "_average", name: "Average" }].map(({ id, name }) => {
+      const row = report.controllers?.[id];
+      const sun = solar.rooms?.find((r) => r.id === id);
+      const adjustment = row?.automatic_adjustment;
+      const model = row?.stage === "full" ? "Validated model"
+        : row?.stage === "early" ? "Early model" : row ? "Collecting" : "Waiting for data";
+      const validation = Number.isFinite(row?.prediction_rate_rmse)
+        ? format(row.prediction_rate_rmse, ` ${row.prediction_rate_unit || ""}`) : "Pending";
+      return `<section class="card"><div class="cardhead"><h3>${escapeHTML(name)}</h3>${this.pill(row?.selected ? "Active · "+model : model, row?.stage === "full" ? "good" : "")}</div>
+        <div class="learning-metrics">
+          ${metric("Thermal samples", format(row?.sample_count))}
+          ${metric("Daylight samples", format(row?.daylight_sample_count))}
+          ${metric("Prediction error", validation)}
+        </div>
+        ${sun?.sensor && solar.enabled ? `<p class="state-note">${escapeHTML(sun.status)}${sun.model_validated ? " · Solar model validated" : ""}</p>` : ""}
+        <details class="disclosure" data-disclosure="learning-${escapeHTML(id)}"><summary>Training details</summary>
+          ${row ? `<div class="detail-grid">
+            ${metric("Observed time", format(row.observed_hours, " h"))}
+            ${metric("Heating transitions", format(row.heating_transitions))}
+            ${metric("Squared error reduction", format(row.validation_improvement_percent, "%"))}
+            ${metric("Outdoor temperature range", format(row.outdoor_temperature_range, ` ${this.data.unit}`))}
+            ${metric("Heat-loss model", row.outdoor_model_validated ? "Validated" : "Pending")}
+            ${metric("Control tuning", row.tuning_mode === "manual" ? "Manual" : phase(adjustment?.stage) || "Automatic")}
+            ${metric("Successful tracking", format(adjustment?.successful_tracking_hours, " h"))}
+          </div>
+          <p class="state-note">${escapeHTML(row.model_applied ? "Learned tuning applied" : "Learned tuning inactive")}</p>
+          <p class="state-note">${escapeHTML(row.last_fit_result)}</p>
+          ${row.next_step ? `<p class="hint">${escapeHTML(row.next_step)}</p>` : ""}`
+        : '<p class="state-note">Waiting for the tuning status sensor.</p>'}</details></section>`;
+    }).join("");
+    return `<div class="grid three">${highlights}</div><div class="section-heading"><h2>Room and Average controllers</h2></div>
+      <p class="state-note">Counts show retained samples. Prediction error measures the difference between predicted and observed temperature change per hour in separate validation data. Lower is better.</p>
+      <div class="grid">${controllers}</div>`;
+  }
+  updateLearning() {
+    if (this.tab !== "learning" || !this.entry || this.learningFrame) return;
+    this.learningFrame = requestAnimationFrame(() => {
+      this.learningFrame = null;
+      const report = this.shadowRoot.querySelector("[data-learning-report]");
+      if (!report) return;
+      const markup = this.learningReport();
+      if (markup === this.lastLearningMarkup) return;
+      this.lastLearningMarkup = markup;
+      this.rememberView();
+      report.innerHTML = markup;
+      this.restoreView(true);
+    });
   }
   inputHealth(ids, kind = "temperature") {
     ids = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);

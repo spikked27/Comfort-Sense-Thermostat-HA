@@ -195,6 +195,8 @@ const assert = require("node:assert/strict");
       config: {time_zone:"America/New_York"},
       locale: { language: "en-US" },
       callWS: async (command) => {
+        if (command.type === "comfort_sense/dashboard")
+          return { thermostats: [{ entity: "climate.upstairs", tuning: "sensor.renamed_status" }] };
         if (command.type === "comfort_sense/save") {
           window.saved.push(command);
           consoleData.entries[0].config = JSON.parse(JSON.stringify(command.config));
@@ -213,6 +215,55 @@ const assert = require("node:assert/strict");
     .evaluate((el) => el.getBoundingClientRect().toJSON());
   assert.ok(nextAction.y + nextAction.height < (await page.evaluate(() => innerHeight)));
   assert.equal(await page.locator(".logo").evaluate((img) => img.complete && img.naturalWidth > 0), true);
+  await page.evaluate(() => {
+    const panel = document.querySelector("comfort-sense-panel");
+    panel.hass = {...panel._hass, states: {
+      "sensor.renamed_status": {state:"establishing", attributes:{
+        validated_controllers:1, total_controllers:3, controllers:{bedroom:{
+          stage:"full", sample_count:1300, daylight_sample_count:71,
+          prediction_rate_rmse:0.82, prediction_rate_unit:"°F/h",
+          validation_improvement_percent:41.7, model_applied:true,
+          last_fit_result:"Accepted model retained",
+        }},
+      }},
+      "climate.upstairs": {state:"heat", attributes:{
+        solar_gain:{enabled:true, status:"Hourly forecast connected", training_confidence:"Learning",
+          baseline_reduction_percent:0, rooms:[{id:"bedroom", sensor:"sensor.bedroom_lux",
+            status:"Daylight confirmed · collecting response"}]},
+        outdoor_compensation:{status:"Learned", applied_duty_percent:12},
+      }},
+    }};
+  });
+  await page.getByRole("tab", {name:"Learning", exact:true}).click();
+  const bedroomLearning = page.locator("section.card").filter({
+    has:page.getByRole("heading",{name:"Bedroom",exact:true}),
+  });
+  const details = bedroomLearning.locator("details");
+  const trainingSummary = details.locator("summary");
+  await bedroomLearning.getByText("0.82 °F/h",{exact:true}).waitFor();
+  await bedroomLearning.getByText("71",{exact:true}).waitFor();
+  await page.getByText("Hourly forecast connected · 0 percentage points of baseline reduction",{exact:true}).waitFor();
+  await trainingSummary.click();
+  await bedroomLearning.getByText("41.7%",{exact:true}).waitFor();
+  await page.evaluate(async () => {
+    const panel = document.querySelector("comfort-sense-panel");
+    const sensor = panel._hass.states["sensor.renamed_status"];
+    sensor.attributes.controllers.bedroom.daylight_sample_count = 93;
+    consoleData.entries[0].config.rooms[0].name = "Main Bedroom";
+    await panel.load(true);
+  });
+  await page.getByRole("heading",{name:"Main Bedroom",exact:true}).waitFor();
+  await page.getByText("93",{exact:true}).waitFor();
+  assert.equal(await page.locator('details[data-disclosure="learning-bedroom"]').evaluate(el =>
+    el.open && el.querySelector("summary") === el.getRootNode().activeElement), true);
+  await page.evaluate(async () => {
+    const panel = document.querySelector("comfort-sense-panel");
+    consoleData.entries[0].config.rooms[0].name = "Bedroom";
+    panel.hass = {...panel._hass, states:{}};
+    await panel.load(true);
+  });
+  await bedroomLearning.getByText("Waiting for data",{exact:true}).waitFor();
+  await page.getByRole("tab",{name:"Overview",exact:true}).click();
   const output = process.env.SCREENSHOT_DIR;
   if (output) {
     fs.mkdirSync(output, { recursive: true });
