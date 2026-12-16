@@ -517,7 +517,7 @@ const assert = require("node:assert/strict");
     el._hass.config = { ...el._hass.config, time_zone: "America/New_York" };
     el.render();
   });
-  await page.getByText("Manual until 6:00 PM", { exact: true }).waitFor();
+  await page.getByText("Hold until 6:00 PM", { exact: true }).waitFor();
   await page.locator('comfort-sense-panel').evaluate(async el=>{
     const entry=window.consoleData.entries[0];
     entry.revision='morning-preview';entry.config.morning_source='Average';

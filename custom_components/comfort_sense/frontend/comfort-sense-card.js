@@ -3,7 +3,8 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number = v => v === null || v === undefined || v === '' || ['unknown','unavailable'].includes(v) ? null : Number.isFinite(Number(v)) ? Number(v) : null;
   const icon = name => '<ha-icon icon="mdi:' + name + '"></ha-icon>';
-  const names = {comfort:'Comfort',away:'Away',sleep:'Sleep',boost:'Boost',manual:'Manual'};
+  const names = {comfort:'Comfort',away:'Away',sleep:'Sleep',boost:'Boost',vacation:'Vacation',manual:'Manual'};
+  const presetIcons = {comfort:'sofa-outline',away:'home-export-outline',sleep:'weather-night',boost:'fire',vacation:'palm-tree'};
   const learningLabels = {'solar-gain':'Solar gain',pid:'PID confidence',solar:'Solar confidence',outdoor:'Outdoor confidence'};
   const tuningLabels = {learning:'Learning',early_tuning:'Early tuning',validated:'Validated',establishing:'Establishing',
     refining:'Refining',fine_tuning:'Fine tuning',manual:'Manual',mixed:'Mixed',paused:'Paused',no_active_room:'No active room'};
@@ -30,6 +31,7 @@
     , ':host{container-type:inline-size}.temperatures{grid-template-columns:minmax(0,1fr) minmax(184px,.9fr)}.target{display:grid;grid-template-columns:36px minmax(72px,1fr) 36px;gap:4px}.target button{width:36px;height:44px}.target .target-value{width:100%!important;min-width:0;font-size:32px!important;letter-spacing:-.8px}.target-box{min-width:0;padding:10px}.zone-title{min-width:0;font-size:clamp(16px,3.8cqi,20px);text-align:left}.zone-title span{overflow-wrap:anywhere}.zone .status{flex:none;white-space:nowrap}.zone-head{gap:8px}.single{border:1px solid var(--cs-edge);border-radius:22px;overflow:hidden}.single .wrap{max-width:none;padding:18px}.single .top,.single .footer,.single .zone-tabs{display:none!important}.single .zones,.single .history-zones{grid-template-columns:minmax(0,1fr)}.single .zone,.single .history-card{padding:0;border:0;background:transparent}.single .navigation{margin:16px 0 0;gap:8px;flex-wrap:wrap}.single .tabs{flex:1}.single .tabs button{flex:1;padding:7px 12px}.single .range{margin-left:auto}.single .zone-title img{width:26px;height:26px;flex:none}.single .history-card h2{font-size:18px}.single.summary .navigation{display:none}.single.wall .zone{border-radius:0}.single .zone-title{flex:1}.single .zone-head .power{width:40px;height:40px;flex:none}.single .chart-block{margin-top:16px}.single .room{min-height:36px}.single .occupancy-setting{text-align:left}.single .target-box{background:#101416}.single .zone .reading{font-size:clamp(48px,12cqi,68px)}@container(max-width:360px){.temperatures{grid-template-columns:1fr;gap:10px}.temperatures>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.temperatures .eyebrow{display:none}.zone .following{max-width:145px;min-height:24px;margin:0}.target-box{width:100%}.target{grid-template-columns:44px minmax(72px,1fr) 44px}.target button{width:44px}.presets{gap:4px}.presets button ha-icon{display:none}.source-demand{gap:10px}.single .wrap{padding:14px}.zone .room{grid-template-columns:minmax(70px,1fr) 52px 68px;gap:6px}.single .navigation{margin-top:12px}}'
     , ':host{display:flex;flex-direction:column;min-width:0}ha-card{width:100%;flex:1;display:flex;flex-direction:column}.wrap{width:100%}.tablet .zone{display:flex;flex-direction:column}.tablet .rooms{flex:1;align-content:start;grid-auto-rows:min-content}.single.tablet .wrap{display:flex;flex-direction:column;flex:1;margin:0}.single.tablet .overview-panel,.single.tablet .zones{display:flex;flex-direction:column;flex:1}.single.tablet .zone{flex:1}.learning-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.zone .learning-cell.info{display:flex;align-items:flex-start;flex-direction:column;gap:5px;background:#0c1112;border:1px solid #243031;border-radius:12px;padding:10px 11px;min-height:64px;text-align:left;width:100%;line-height:1.3}.learning-cell small{color:#9baaaa;font-size:11px}.learning-cell strong{font-size:13px;font-weight:500;overflow-wrap:anywhere;color:#d2e9e3}.learning-cell[data-confidence=Learning] strong{color:#dfc197}.wall .learning-grid,.summary .learning-grid,.tablet .tuning{display:none}.tabbed .zone-tabs{display:flex;margin-bottom:14px}.tabbed .zone-tabs button{flex:1;min-height:42px}.tabbed .zones,.tabbed .history-zones{grid-template-columns:minmax(0,1fr)}.tabbed .top{display:flex;justify-content:center}.tabbed .top .identity h1{display:none}.tabbed .metrics{flex-wrap:wrap;justify-content:center}.tabbed .wrap{max-width:780px}.tabbed .zone{border:0;padding:0;background:#000}.tabbed .room{min-height:34px}.hub-summary .presets{display:none}.hub-summary .zone{border:0;background:#000;padding:0}.hub-summary.single{border:1px solid var(--cs-edge);border-radius:20px}.hub-summary.single .wrap{padding:16px}.hub-summary .zone-title{font-size:16px}.hub-summary .reading{font-size:clamp(48px,14cqi,68px)!important}.hub-summary .temperatures{gap:18px;grid-template-columns:minmax(0,1fr) minmax(145px,.8fr)}.hub-summary .target-box{padding:12px 8px}.hub-summary .following{font-size:13px;min-height:28px}.hub-summary .expand-card{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;margin-top:12px;padding:0 4px;font-size:12px;color:#a9bfbc;background:transparent;border:0}.hub-summary .expand-card ha-icon{--mdc-icon-size:17px}@container(max-width:360px){.hub-summary .temperatures{grid-template-columns:1fr;gap:8px}.learning-grid{gap:6px}.zone .learning-cell.info{padding:9px;min-height:65px}}'
     , '.learning-disclosure{margin-top:12px;border:1px solid #263235;border-radius:12px}.learning-disclosure>summary{cursor:pointer;padding:10px 12px;color:#adbec0;font-size:12px;font-weight:650}.learning-disclosure>summary:hover{color:#e9f4f4}.learning-disclosure .learning-grid{margin:0;padding:0 10px 10px}'
+    , '.presets.has-vacation{grid-template-columns:repeat(5,minmax(0,1fr))}.presets.has-vacation button ha-icon{display:none}.presets.has-vacation button{font-size:11px}@container(max-width:310px){.presets.has-vacation{grid-template-columns:repeat(3,minmax(0,1fr))}}'
   ].join('\n');
 
   const layouts = {full:'tablet',medium:'wall',compact:'summary'};
@@ -152,7 +154,7 @@
     _duration(value) { const minutes=Math.round((value||0)*60);return value===null?'—':Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m'; }
     _alarmContext(state,now=Date.now()) {
       const a=state?.attributes||{};
-      if(state?.state!=='heat'||['manual','away','boost'].includes(a.preset_mode))return null;
+      if(state?.state!=='heat'||['manual','away','boost','vacation'].includes(a.preset_mode))return null;
       const until=a.manual_hold_until;
       if(until&&(typeof until==='number'?until*1000:Date.parse(until))>now)return null;
       // Room schedule rows contain the plans selected by Comfort Sense after arbitration.
@@ -169,7 +171,7 @@
       if(!state||['unknown','unavailable'].includes(state.state))return null;
       const a=state.attributes||{};
       const plan=a.morning_plan||a.schedules?.find(p=>p.binding_id==='morning_alarm');
-      if(!plan||plan.binding_id!=='morning_alarm')return null;
+      if(a.preset_mode==='vacation'||!plan||plan.binding_id!=='morning_alarm')return null;
       const start=number(plan.start),end=number(plan.end);
       if(start===null||end===null||end<=start||now>=end*1000||start*1000-now>86400000)return null;
       const unit=a.temperature_unit||this._hass?.config?.unit_system?.temperature||'°C';
@@ -265,7 +267,8 @@
       const key=String(i);
       return '<section class="zone" data-zone="'+key+'"><header class="zone-head"><button class="zone-title info" data-entity="'+esc(z.entity)+'">'+icon(z.icon || 'home-thermometer-outline')+'<span data-zone-title="'+key+'">'+esc(z.name)+'</span></button><button class="status info" data-entity="'+esc(z.relay||z.entity)+'" data-status="'+key+'">Idle</button><button class="power" data-action="power" data-index="'+key+'" aria-label="Heating power">'+icon('power')+'</button></header>'+
         '<div class="temperatures"><div><div class="eyebrow">Room</div><button class="reading info" data-entity="'+esc(z.entity)+'" aria-label="'+esc(z.name)+' thermostat" data-reading="'+key+'">—</button><button class="following info" data-entity="'+esc(z.active_room||z.entity)+'">'+icon('crosshairs-gps')+'<span data-following="'+key+'">—</span></button></div><div class="target-box" data-target-box="'+key+'"><div class="target-label"><ha-icon icon="mdi:alarm" data-alarm-icon="'+key+'" hidden></ha-icon><span data-target-label="'+key+'">Set to</span></div><div class="target"><button data-action="minus" data-index="'+key+'" aria-label="'+esc(z.name)+' lower temperature">−</button><button class="target-value" data-action="more" data-index="'+key+'" aria-label="'+esc(z.name)+' thermostat" data-target="'+key+'">—</button><button data-action="plus" data-index="'+key+'" aria-label="'+esc(z.name)+' raise temperature">+</button></div><div class="hold" data-hold="'+key+'">Comfort</div></div></div>'+
-        '<div class="presets">'+['comfort','away','sleep','boost'].map((p,j)=>'<button data-action="preset" data-index="'+key+'" data-preset="'+p+'" aria-label="'+esc(z.name)+' '+names[p]+' preset">'+icon(['sofa-outline','home-export-outline','weather-night','fire'][j])+names[p]+'</button>').join('')+'</div>'+
+        '<div class="presets">'+Object.entries(presetIcons).map(([preset,glyph])=>
+          '<button data-action="preset" data-index="'+key+'" data-preset="'+preset+'" aria-label="'+esc(z.name)+' '+names[preset]+' preset"'+(preset==='vacation'?' hidden':'')+'>'+icon(glyph)+names[preset]+'</button>').join('')+'</div>'+
         '<button class="alarm-preview info" data-alarm-preview="'+key+'" data-entity="'+esc(z.ready_by||z.entity)+'" hidden>'+icon('alarm')+'<span><strong data-alarm-preview-title="'+key+'"></strong><small data-alarm-preview-detail="'+key+'"></small></span></button>'+
         '<div class="source-demand"><label class="source">'+icon('home-search-outline')+'<select data-source="'+key+'" aria-label="'+esc(z.name)+' room source"></select></label><div><button class="demand-label info" data-entity="'+esc(z.demand||z.entity)+'" title="Requested heater on-time; tap for details"><span>Heat demand</span><b data-demand="'+key+'">—</b></button><div class="track"><i data-duty="'+key+'" style="width:0"></i></div></div></div>'+
         '<button class="occupancy-setting info" data-occupancy-setting="'+key+'" data-entity="'+esc(z.minimum_occupancy||z.entity)+'" hidden></button>'+
@@ -428,10 +431,16 @@
         const power=this._query('[data-action="power"][data-index="'+i+'"]');
         power.classList.toggle('on',valid&&state.state==='heat'); power.disabled=!valid;
         power.setAttribute('aria-label','Turn '+z.name.toLowerCase()+' heating '+(state?.state==='heat'?'off':'on'));
-        const preset=a.preset_mode;
-        this._all('[data-action="preset"][data-index="'+i+'"]').forEach(b=>{b.classList.toggle('active',b.dataset.preset===preset);b.setAttribute('aria-pressed',String(b.dataset.preset===preset));b.disabled=!valid;});
+        const autoAway=valid&&a.target_origin==='Away · home presence';
+        const shownPreset=autoAway?'away':a.preset_mode;
+        const vacation=this._query('[data-index="'+i+'"][data-preset="vacation"]');
+        if(vacation){
+          vacation.hidden=!a.preset_modes?.includes('vacation');
+          vacation.parentElement.classList.toggle('has-vacation',!vacation.hidden);
+        }
+        this._all('[data-action="preset"][data-index="'+i+'"]').forEach(b=>{b.classList.toggle('active',b.dataset.preset===shownPreset);b.setAttribute('aria-pressed',String(b.dataset.preset===shownPreset));b.disabled=!valid;});
         const until=a.manual_hold_until;
-        const hold=until? 'Hold · '+this._time(typeof until==='number'?until*1000:until):names[preset] || '';
+        const hold=until? 'Hold · '+this._time(typeof until==='number'?until*1000:until):autoAway?'Auto Away':names[shownPreset] || '';
         const alarm=this._alarmContext(state);
         this._text('[data-hold="'+i+'"]',alarm?.detail||hold);
         this._text('[data-target-label="'+i+'"]',alarm?.label||'Set to');

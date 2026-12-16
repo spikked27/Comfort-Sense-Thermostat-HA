@@ -83,6 +83,36 @@ const root=path.resolve(__dirname,'..');
     assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['climate','set_temperature',{entity_id:'climate.upper',temperature:69}]);
     await page.locator('[data-action="preset"][data-index="0"][data-preset="away"]').click();
     assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['climate','set_preset_mode',{entity_id:'climate.upper',preset_mode:'away'}]);
+    await page.evaluate(()=>{
+      const state=h.states['climate.upper'];
+      window.previousUpstairs=state;
+      h.states['climate.upper']={...state,attributes:{...state.attributes,
+        temperature:65,preset_mode:'comfort',target_origin:'Away · home presence',morning_plan:null}};
+      card.hass=h;
+    });
+    assert.equal(await page.locator('[data-target="0"]').textContent(),'65°');
+    assert.equal(await page.locator('[data-hold="0"]').textContent(),'Auto Away');
+    assert.equal(await page.locator('[data-index="0"][data-preset="away"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('[data-index="0"][data-preset="comfort"]').getAttribute('aria-pressed'),'false');
+    const vacation=page.locator('[data-index="0"][data-preset="vacation"]');
+    assert.equal(await vacation.isVisible(),false);
+    await page.evaluate(()=>{
+      const state=previousUpstairs;
+      h.states['climate.upper']={...state,attributes:{...state.attributes,
+        preset_modes:[...state.attributes.preset_modes,'vacation']}};
+      card.hass=h;
+    });
+    await vacation.click();
+    assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['climate','set_preset_mode',{entity_id:'climate.upper',preset_mode:'vacation'}]);
+    await page.evaluate(()=>{
+      const state=h.states['climate.upper'];
+      h.states['climate.upper']={...state,attributes:{...state.attributes,preset_mode:'vacation',temperature:62}};
+      card.hass=h;
+    });
+    assert.equal(await vacation.getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('[data-target="0"]').textContent(),'62°');
+    assert.equal(await page.locator('[data-alarm-preview="0"]').isVisible(),false);
+    await page.evaluate(()=>{h.states['climate.upper']=previousUpstairs;card.hass=h;});
     await page.locator('[data-source="0"]').selectOption('Bedroom');
     assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['select','select_option',{entity_id:'select.upper_source',option:'Bedroom'}]);
     await page.locator('[data-tab="history"]').click();

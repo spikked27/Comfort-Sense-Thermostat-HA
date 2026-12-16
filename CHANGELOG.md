@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.4a1
+
+- Show Auto Away on thermostat cards while home presence is setting the Away target.
+- Use the existing manual hold duration for any preset selected while nobody is home, including presets selected by automations. Automatic Away resumes at expiry if the home is still empty.
+- Add a Vacation preset that holds an adjustable temperature across restarts and pauses automatic Away, schedules and alarm warm-up until you select another preset.
+
 ## 0.9.3a1
 
 - Add a Learning tab to the Comfort Sense sidebar with live PID, outdoor compensation and solar status, sample counts, validation error and tuning progress for each room and Average.
