@@ -98,14 +98,18 @@ tap readings for Home Assistant's More Info dialog. [Cards and previews →](doc
 
 | Control | Use it for |
 |---|---|
-| **Thermostat card** | Heat/Off, the comfort target, and Comfort/Away/Sleep/Boost presets. |
+| **Thermostat card** | Heat/Off, the temperature target, and Comfort, Away, Sleep, Boost and Vacation presets. |
 | **Temperature source** | Auto, Average, or a particular room. |
 | **Active room and Room occupancy** | Seeing which room Auto follows and its recent occupancy score. |
 | **Native Schedule helpers** | Editing weekly time blocks separately from equipment and room settings. |
 | **Room and Average temperature sensors** | Readings, learning status and excluded sensors. |
 | **Heat demand and Control status** | Understanding heat requests and Shadow behavior. |
 
-The thermostat dial starts a **temporary Manual hold**, one hour by default, carried across Auto, pinned rooms and Average. Saved preset temperatures stay unchanged. The original preset and current native schedule resume at expiry; selecting a preset or Off ends the hold. Adjust the duration under device **Configuration** or **Preferences → Preset behavior**. Away uses its configured target and dedicated Average controller. Boost expires automatically. Relay limits are under **Heating → Protection & cycling**; the native **Configure → Advanced** flow remains available.
+Turning the thermostat dial starts a **temporary hold**, one hour by default. While nobody is home, selecting any regular preset starts the same hold at that preset's temperature. This applies to automations too. Normal presence and schedule control resumes when the hold expires. Adjust the duration under device **Configuration** or **Preferences → Preset behavior**. Away uses its configured target and Average controller. At home, Boost uses its own timer.
+
+Select **Vacation** to hold the current target indefinitely. Adjust it with the dial and select another preset to end Vacation. Automatic Away, schedules and alarm warm-up pause until you exit. Vacation and its target survive a Home Assistant restart.
+
+Relay limits are under **Heating → Protection & cycling** or the native **Configure → Advanced** flow.
 
 For morning warm-up, create a **Schedule helper** using HA's weekly time-block
 editor, then connect it under **Comfort Sense → Configure → Scheduling**. Choose

@@ -1,6 +1,7 @@
 """Shared integration constants."""
 DOMAIN = "comfort_sense"
 AVERAGE = "_average"
+PRESETS = ("comfort", "away", "sleep", "boost")
 OCCUPANCY_WINDOWS = {"fast": 600, "medium": 1800, "slow": 3600}
 PLATFORMS = ["climate", "sensor", "number", "select"]
 DEFAULTS = {

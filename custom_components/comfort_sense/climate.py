@@ -3,7 +3,7 @@ from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature
 from homeassistant.const import UnitOfTemperature
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
-from .const import DOMAIN
+from .const import DOMAIN, PRESETS
 from .entity import ComfortSenseEntity
 
 
@@ -13,7 +13,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
-    _attr_preset_modes = ["comfort", "away", "sleep", "boost", "manual"]
+    _attr_preset_modes = [*PRESETS, "vacation", "manual"]
     _attr_supported_features = (ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
                                 | ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF)
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
@@ -35,7 +35,7 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
         return HVACAction.HEATING if self.runtime.actual else HVACAction.IDLE
 
     @property
-    def preset_mode(self): return "manual" if self.runtime.manual_active() else self.runtime.preset
+    def preset_mode(self): return "manual" if self.runtime.manual_active() else self.runtime.selected_preset()
 
     @property
     def current_temperature(self): return self.runtime.current_temperature
@@ -55,6 +55,8 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
     @property
     def extra_state_attributes(self):
         r = self.runtime
+        holding = r.hold_active()
+        boost_until = r.manual_until if r.preset_hold == "boost" and holding else r.boost_until
         return {"shadow_mode": r.config["shadow"], "control_reason": r.reason,
                 "target_origin":r.target_origin,
                 "active_room":r.active_source,"reaction_time":r.config["reaction_time"],
@@ -71,9 +73,13 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
                 "schedules": r.schedule_plans,"schedule_status":r.schedule_status,
                 "morning_plan":r.morning_plan,
                 "controller_temperature_unit":"°C",
-                "manual_hold_until":dt_util.utc_from_timestamp(r.manual_until).isoformat() if r.manual_active() else None,
-                "manual_hold_resume_preset":r.preset if r.manual_active() else None,
-                "boost_until": dt_util.utc_from_timestamp(r.boost_until).isoformat() if r.preset == "boost" else None}
+                "manual_hold_until":dt_util.utc_from_timestamp(r.manual_until).isoformat() if holding else None,
+                "manual_hold_resume_preset":r.preset if holding else None,
+                "boost_until": dt_util.utc_from_timestamp(boost_until).isoformat() if r.selected_preset() == "boost" else None}
+
+    def _vacation_locked(self):
+        context = self._context
+        return self.runtime.preset == "vacation" and not (context and context.user_id and context.parent_id is None)
 
     async def async_set_hvac_mode(self, hvac_mode):
         if hvac_mode not in self.hvac_modes:
@@ -87,14 +93,21 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
     async def async_set_preset_mode(self, preset_mode):
         if preset_mode not in self.preset_modes:
             raise ServiceValidationError("Unknown preset")
-        if preset_mode == "manual":
-            await self.runtime.start_manual_hold(self.runtime.target_temperature or self.runtime.comfort_temperature)
+        if self._vacation_locked():
             return
-        until = dt_util.utcnow().timestamp() + self.runtime.config["boost_minutes"]*60 if preset_mode == "boost" else 0
-        await self.runtime.change(preset=preset_mode, boost_until=until)
+        if preset_mode == "manual":
+            resume = "comfort" if self.runtime.preset == "vacation" else None
+            await self.runtime.start_manual_hold(self.runtime.target_temperature or self.runtime.comfort_temperature, resume_preset=resume)
+            return
+        await self.runtime.select_preset(preset_mode)
 
     async def async_set_temperature(self, **kwargs):
         temperature = kwargs.get("temperature")
         if temperature is None or not self.min_temp <= temperature <= self.max_temp:
             raise ServiceValidationError("Target outside supported range")
-        await self.runtime.start_manual_hold(temperature)
+        if self._vacation_locked():
+            return
+        if self.runtime.preset == "vacation":
+            await self.runtime.change(vacation_temperature=temperature)
+        else:
+            await self.runtime.start_manual_hold(temperature)
