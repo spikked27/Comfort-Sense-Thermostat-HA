@@ -117,6 +117,13 @@ class Editor:
             self.editing=action.split(":",1)[1]
             if action.startswith("remove:"):
                 self.config["rooms"]=[r for r in rooms if r["id"]!=self.editing]
+                sources = []
+                for source in self.config.get("heat_sources", []):
+                    assigned = source["rooms"]
+                    remaining = [rid for rid in assigned if rid != self.editing]
+                    if not assigned or remaining:
+                        sources.append({**source, "rooms": remaining})
+                self.config["heat_sources"] = sources
                 if self.config.get("sleep_room")==self.editing:self.config["sleep_room"]=""
                 return await self.async_step_manage()
             return await self.async_step_room()

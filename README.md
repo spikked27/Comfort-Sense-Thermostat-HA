@@ -111,6 +111,8 @@ Select **Vacation** to hold the current target indefinitely. Adjust it with the 
 
 Relay limits are under **Heating → Protection & cycling** or the native **Configure → Advanced** flow.
 
+Under **Heating → Other heat sources**, add an on/off entity or a power sensor for a shared furnace, fireplace or appliance. Choose the rooms it warms, or leave the room list clear to include all rooms. Comfort Sense observes the sources and learns their heat contribution during periods when the zone relay is off. A validated contribution can reduce baseline PID demand while its heat is present. An unavailable input provides no heat credit.
+
 For morning warm-up, create a **Schedule helper** using HA's weekly time-block
 editor, then connect it under **Comfort Sense → Configure → Scheduling**. Choose
 a room or Average, a target and whether to preheat. A weekday block from 07:00 to

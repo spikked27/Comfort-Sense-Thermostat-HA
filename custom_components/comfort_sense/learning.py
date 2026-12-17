@@ -46,6 +46,7 @@ class Sample:
     segment: int = 0
     controlled: bool = True
     sunlight: float = -1.0  # kLux above the room's night baseline; -1 = unknown
+    source_levels: tuple = ()  # filtered on/off fractions or kW; -1 = unknown
 
 
 @dataclass(frozen=True)
@@ -127,7 +128,28 @@ def mse(rows, coefficients):
                for x, y in rows) / len(rows)
 
 
-def identify_early(samples):
+def gain_offsets(data, gain):
+    """Cache external heat and report gaps before searching candidate delays."""
+    if gain is None:
+        return None
+    values, missing = [], [0]
+    for sample in data:
+        value = gain.predict(sample.source_levels, require_reports=True)
+        values.append(value or 0.0)
+        missing.append(missing[-1] + (value is None))
+    return values, missing
+
+
+def known_gain(offsets, first, last):
+    if offsets is None:
+        return 0.0
+    values, missing = offsets
+    if missing[last + 1] != missing[first]:
+        return None
+    return (values[first] + values[last]) / 2
+
+
+def identify_early(samples, source_gain=None):
     """Learn local heating strength in the first day; retain independent holdout.
 
     Cooling near the observed conditions is an intercept. Do not pretend that
@@ -143,6 +165,7 @@ def identify_early(samples):
     if sum(a.heat != b.heat and a.segment == b.segment for a, b in zip(data, data[1:])) < 6:
         return None, "Early tuning: need at least 3 heating cycles"
     times = [s.time for s in data]
+    offsets = gain_offsets(data, source_gain)
     coarse = [data[0]]
     for sample in data[1:]:
         if sample.time - coarse[-1].time >= 300:
@@ -165,9 +188,13 @@ def identify_early(samples):
             heat = sum(max(0, min(z.time-delay, times[j+1] if j+1 < len(times) else z.time-delay)
                                - max(a.time-delay, times[j])) * data[j].heat
                        for j in range(first, last+1)) / dt
-            slope = (z.temperature - a.temperature) * 3600 / dt
-            if abs(slope) > 6:
+            gain = known_gain(offsets, bisect_right(times, a.time) - 1, current_last)
+            if gain is None:
                 continue
+            slope = (z.temperature - a.temperature) * 3600 / dt
+            if abs(slope) > 6 or abs(slope - gain) > 6:
+                continue
+            slope -= gain
             (train if z.time < split else holdout).append(([heat, 1.0], slope))
         if len(train) < 12 or len(holdout) < 12:
             continue
@@ -203,9 +230,15 @@ def identify_early(samples):
                          data[-1].time, len(train)+len(holdout)), "Early heating response validated"
 
 
-def identify(samples, previous=None):
+def identify(samples, previous=None, source_gain=None):
     """Return accepted candidate and human-readable status. At least 48h required."""
     data = sorted(samples, key=lambda s: s.time)
+    if source_gain:
+        first_report = next((sample.time for sample in data
+                             if source_gain.predict(sample.source_levels, require_reports=True) is not None), None)
+        if first_report is None:
+            return None, "Other heat sources: waiting for sensor reports"
+        data = [sample for sample in data if sample.time >= first_report]
     measured_light=[s for s in data if s.sunlight>=0]
     if measured_light:
         # Split the measured-light era, not old temperature-only history.
@@ -218,6 +251,7 @@ def identify(samples, previous=None):
     if sum(a.heat != b.heat and a.segment == b.segment for a, b in zip(data, data[1:])) < 12:
         return None, "Collecting: need at least 12 observed heating transitions"
     times = [s.time for s in data]
+    offsets = gain_offsets(data, source_gain)
     # Preserve 30-second relay observations while fitting 5-minute temperature slopes.
     coarse = [data[0]]
     for sample in data[1:]:
@@ -256,9 +290,13 @@ def identify(samples, previous=None):
                 lo, hi = max(begin, times[j]), min(end, times[j+1] if j+1 < len(times) else end)
                 total += max(0, hi-lo) * data[j].heat
             heat = total / dt
-            slope = (z.temperature - a.temperature) * 3600 / dt
-            if abs(slope) > 6:  # windows, moved sensors, discontinuities
+            gain = known_gain(offsets, current_first, current_last)
+            if gain is None:
                 continue
+            slope = (z.temperature - a.temperature) * 3600 / dt
+            if abs(slope) > 6 or abs(slope - gain) > 6:  # windows, moved sensors, discontinuities
+                continue
+            slope -= gain
             light=sum(max(0,min(z.time,times[j+1] if j+1<len(times) else z.time)-max(a.time,times[j]))*max(0,data[j].sunlight)
                       for j in range(current_first,current_last+1))/dt if solar_available else 0
             if not use_solar and light>.02:

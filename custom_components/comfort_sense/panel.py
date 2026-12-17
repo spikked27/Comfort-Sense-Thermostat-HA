@@ -10,7 +10,8 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er, area_registry as ar
 
-from .const import DEFAULTS, DOMAIN, OCCUPANCY_WINDOWS
+from .const import DEFAULTS, DOMAIN, HEAT_SOURCE_DOMAINS, OCCUPANCY_WINDOWS
+from .heat_sources import POWER_SCALE
 from .settings import validate
 from .units import display_temperature, native_temperature, display_rate, native_rate
 
@@ -46,6 +47,7 @@ def entity_fields(config):
     if config["outdoor_sensor"]:yield config["outdoor_sensor"],"temperature"
     if config["home_sensor"]:yield config["home_sensor"],"presence"
     if config["solar_weather_entity"]:yield config["solar_weather_entity"],"weather"
+    for source in config["heat_sources"]:yield source["entity_id"],"heat_source"
     for room in config["rooms"]:
         if room["solar_sensor"]:yield room["solar_sensor"],"illuminance"
         if room["solar_lights_mode"]=="selected":
@@ -87,7 +89,7 @@ def checked_config(hass,entry,shown,unit,acknowledge=False):
     registry=er.async_get(hass)
     for eid,kind in entity_fields(candidate):
         domain=eid.split(".",1)[0]
-        domains={"sensor"} if kind in ("temperature","timestamp","illuminance") else {"binary_sensor","person","device_tracker","zone"} if kind=="presence" else {kind}
+        domains=HEAT_SOURCE_DOMAINS if kind=="heat_source" else {"sensor"} if kind in ("temperature","timestamp","illuminance") else {"binary_sensor","person","device_tracker","zone"} if kind=="presence" else {kind}
         if domain not in domains:raise ValueError(f"Invalid {kind} entity: {eid}")
         registered=registry.async_get(eid)
         if registered and registered.platform==DOMAIN and kind=="temperature":
@@ -102,6 +104,8 @@ def checked_config(hass,entry,shown,unit,acknowledge=False):
             raise ValueError(f"Select a next-alarm timestamp sensor: {eid}")
         if kind=="illuminance" and attrs.get("device_class")!="illuminance" and attrs.get("unit_of_measurement") not in ("lx","lux"):
             raise ValueError(f"Select an illuminance sensor measured in lux: {eid}")
+        if kind == "heat_source" and domain == "sensor" and attrs.get("unit_of_measurement") not in POWER_SCALE:
+            raise ValueError(f"Select a heat-source power sensor measured in watts: {eid}")
     if not candidate["shadow"] and (old["shadow"] or old["heater"]!=candidate["heater"]):
         state=hass.states.get(candidate["heater"])
         if not state or state.state not in ("on","off") or state.attributes.get("restored"):
@@ -157,10 +161,11 @@ def snapshot(hass):
                 "proposed":runtime.proposed if runtime else False,"morning":runtime.morning.status if runtime else "Not loaded",
                 "plans":deepcopy(runtime.schedule_plans) if runtime else [],"morning_plan":deepcopy(runtime.morning_plan) if runtime else None,
                 "solar":runtime.solar_summary() if runtime else {"enabled":config["solar_enabled"],"status":"Not loaded"},
+                "heat_sources":runtime.heat_sources.summary() if runtime and config["heat_sources"] else {},
                 "average_learning":runtime.learning_status.get("_average","Waiting for observations") if runtime else "Not loaded"}})
     catalog=[]
     for state in hass.states.async_all():
-        if state.domain not in ("sensor","binary_sensor","person","device_tracker","zone","schedule","switch","weather","light"):continue
+        if state.domain not in ("sensor","binary_sensor","input_boolean","person","device_tracker","zone","schedule","switch","weather","light"):continue
         entity=registry.async_get(state.entity_id)
         if entity and entity.platform==DOMAIN:continue
         catalog.append({"entity_id":state.entity_id,"name":state.name,"state":state.state,

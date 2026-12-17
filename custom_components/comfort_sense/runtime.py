@@ -23,6 +23,7 @@ from .memory import MAX_BIAS, MAX_AGE, recovered_bias
 from .occupancy import restore_windows, save_windows
 from .adaptation import AdaptivePID
 from .solar_runtime import SolarInputs
+from .heat_sources import HeatInputs, MODEL_MAX_AGE, learn_heat_gain
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ class Runtime:
         self.occupancy = {r["id"]: Occupancy() for r in self.rooms}
         self.occupancy_history = {}
         self.samples = {r["id"]: deque(maxlen=40320) for r in self.plants}  # 14 days @ 30sec
+        self.heat_sources = HeatInputs(self)
         self.segments = {r["id"]: 0 for r in self.plants}
         self.training_valid = {r["id"]: False for r in self.plants}
         self.models, self.learning_status, self.targets = {}, {}, {}
@@ -150,17 +152,26 @@ class Runtime:
             rid = r["id"]
             if saved.get("signatures", {}).get(rid) != self.signature(r):
                 continue  # sensor/actuator changes invalidate plant history and learned gains
+            heat_settings = saved.get("heat_inputs", {}).get(rid, {})
+            self.heat_sources.restore(rid, heat_settings, now)
+            observations = saved.get("heat_input_samples", {}).get(rid, {})
+            levels_by_sample = observations.get("levels", []) if self.heat_sources.match(rid, observations) else []
             try:
                 model_data = saved.get("models",{}).get(rid)
                 if model_data:
                     model = ThermalModel(**model_data)
                     if all(math.isfinite(v) for v in asdict(model).values()) and 0.05 <= model.heat_rate <= 10 and 0.002 <= model.loss_rate <= 0.5 and 0 <= model.delay <= 10800 and now-model.fitted_at < 14*86400:
                         self.models[rid] = model
-                for row in saved.get("samples", {}).get(rid, []):
+                for index, row in enumerate(saved.get("samples", {}).get(rid, [])):
                     # Previous releases also sampled uncontrolled Shadow/Off
                     # periods. Retain them for diagnostics, not identification.
-                    sample = Sample(**{**row, "controlled": row.get("controlled", False)})
-                    if all(math.isfinite(v) for v in asdict(sample).values()) and now-14*86400 <= sample.time <= now:
+                    levels = levels_by_sample[index] if index < len(levels_by_sample) else ()
+                    if (not isinstance(levels, (list, tuple)) or len(levels) != len(self.heat_sources.entities)
+                            or any(not isinstance(v, (int, float)) or not -1 <= v <= 1000 for v in levels)):
+                        levels = ()
+                    sample = Sample(**{**row, "controlled": row.get("controlled", False), "source_levels": tuple(levels)})
+                    measurements = (sample.time, sample.temperature, sample.outdoor, sample.heat, sample.segment, sample.sunlight)
+                    if all(math.isfinite(v) for v in measurements) and now-14*86400 <= sample.time <= now:
                         self.samples[rid].append(sample)
             except (KeyError, TypeError, ValueError):
                 self.models.pop(rid, None)
@@ -203,6 +214,7 @@ class Runtime:
         self.last_tick = observed_at
         self.force_tick = True
         entities = {self.config["heater"], self.config["outdoor_sensor"], self.config["home_sensor"]}
+        entities.update(self.heat_sources.entities)
         entities.update(s["entity_id"] for s in self.config["schedules"])
         entities.update(self.config["alarm_sensors"])
         entities.update(self.config["alarm_owners"].values())
@@ -260,6 +272,8 @@ class Runtime:
             and bool(plants) and all(p["tuning_mode"] == "auto" for p in plants) and all(models))
         if any(self.solar.control_feature(p['id'])>.02 and not getattr(m,'solar_rate',0) for p,m in zip(plants,models)):
             eligible=False  # do not retune heater authority around unmodelled sun
+        if any(any(level < 0 or level > .02 for level in self.heat_sources.features(p["id"])) for p in plants):
+            eligible = False  # heat from other equipment is not PID tracking evidence
         adaptive = self.group_adaptation if key == "_group" else self.adaptation[key]
         current = (pid.kp, pid.ki, pid.kd)
         if plants and not all(models) and all(p["tuning_mode"] == "auto" for p in plants):
@@ -460,6 +474,9 @@ class Runtime:
             "coefficient_unit":"duty fraction per °C","applied_duty_percent":round(pid.terms.get("feedforward",0)*100,2) if pid else 0,
             "baseline_before_solar_percent":round(100*(pid.terms.get("feedforward",0)+
                 self.solar.applied_duty_reduction(key,pid,members)),2) if pid and not self.config["shadow"] else 0,
+            "baseline_before_compensation_percent":round(100*(pid.terms.get("feedforward",0)+
+                self.solar.applied_duty_reduction(key,pid,members)+self.heat_sources.applied_reduction(key,pid,members)),2)
+                if pid and not self.config["shadow"] else 0,
             "active":bool(pid and pid.terms.get("active"))}
 
     @callback
@@ -647,6 +664,7 @@ class Runtime:
             if self.preset != "vacation":
                 await self.refresh_schedules(now)
             await self.solar.update(now)
+            self.heat_sources.update(now)
             state = self.hass.states.get(self.config["heater"])
             self.actual = (state.state == "on") if state and state.state in ("on", "off") and not state.attributes.get("restored") else None
             if self.startup_pending and self.actual is False:
@@ -789,6 +807,7 @@ class Runtime:
                 self.restore_control_memory(rid,pid,[rid],row["temperature"],row["target"],now,
                     not forced and not average_control and not group_control and selected.get(rid,0)>0.01 and len(selected)==1)
                 feedforward = self.solar.feedforward(rid, model, row["target"])
+                feedforward = self.heat_sources.feedforward(rid, model, feedforward)
                 duty = pid.update(row["temperature"], row["target"], dt, feedforward,
                                   active=not forced and not average_control and not group_control and selected.get(rid,0)>0.01,
                                   constrained=self.actual is not None and self.proposed != self.actual)
@@ -832,6 +851,7 @@ class Runtime:
             if average_temperature is not None:
                 self.restore_control_memory(AVERAGE,average_pid,valid,average_temperature,average_target,now,not forced and average_control)
                 feedforward = self.solar.feedforward(AVERAGE, average_model, average_target) if len(valid) == len(self.rooms) else 0
+                feedforward = self.heat_sources.feedforward(AVERAGE, average_model, feedforward)
                 average_duty = average_pid.update(average_temperature,average_target,dt,feedforward,
                     active=not forced and average_control,
                     constrained=self.actual is not None and self.proposed != self.actual)
@@ -882,8 +902,11 @@ class Runtime:
                     self.group_pid.tune(*gains)
                 self.restore_control_memory("_group",self.group_pid,membership,self.current_temperature,self.target_temperature,now,not forced)
                 delay=max((self.model(rid,now).delay if self.model(rid,now) else 600 for rid in membership))
-                feedforward=sum(self.solar.feedforward(rid, self.model(rid, now), self.target_temperature)
-                    for rid in membership)/len(membership)
+                feedforward = 0.0
+                for rid in membership:
+                    model = self.model(rid, now)
+                    room_feedforward = self.solar.feedforward(rid, model, self.target_temperature)
+                    feedforward += self.heat_sources.feedforward(rid, model, room_feedforward) / len(membership)
                 group_duty=self.group_pid.update(self.current_temperature,self.target_temperature,dt,feedforward,
                     active=not forced,constrained=self.actual is not None and self.proposed!=self.actual)
                 if self.current_temperature+max(0,self.group_pid.derivative)*delay >= self.target_temperature+0.3:
@@ -974,7 +997,8 @@ class Runtime:
                     self.training_valid[rid] = usable
                     if usable:
                         self.samples[rid].append(Sample(now,self.room_data[rid]["temperature"],
-                            self.outdoor,float(self.actual),self.segments[rid],sunlight=self.solar.features.get(rid,-1)))
+                            self.outdoor,float(self.actual),self.segments[rid],sunlight=self.solar.features.get(rid,-1),
+                            source_levels=self.heat_sources.features(rid)))
                 if now-self.last_save >= 300:
                     self.last_save = now
                     self.save_later()
@@ -1001,16 +1025,36 @@ class Runtime:
                               for s in data if s.controlled] for rid, data in self.samples.items()}
             segments=dict(self.segments)
             for rid, data in snapshots.items():
-                model,status=(await self.hass.async_add_executor_job(identify,data,self.models.get(rid))
-                              if full else (None,"Collecting full heat-loss model"))
+                source_gain = self.heat_sources.learned.get(rid)
+                if source_gain and self.last_tick - source_gain.fitted_at >= MODEL_MAX_AGE:
+                    source_gain = None
+                if any(self.heat_sources.signature(rid)):
+                    candidate = await self.hass.async_add_executor_job(learn_heat_gain, data, len(self.heat_sources.entities))
+                    if self.closed or self.config["shadow"]:return
+                    if self.segments[rid]!=segments[rid]:continue
+                    if candidate:
+                        self.heat_sources.learned[rid] = source_gain = candidate
+                previous = self.models.get(rid)
+                applied = self.heat_sources.applied.get(rid)
+                if previous and (applied[1] if applied and applied[0] == previous.fitted_at else None) != source_gain:
+                    previous = None  # compare like-for-like corrected observations
+                model, status = None, "Collecting full heat-loss model"
+                if full:
+                    args = (data, previous, source_gain) if source_gain else (data, previous)
+                    model, status = await self.hass.async_add_executor_job(identify, *args)
                 if self.closed or self.config["shadow"]:return
                 if self.segments[rid]!=segments[rid]:continue
                 room=next(r for r in self.plants if r["id"]==rid)
                 if model:
                     self.models[rid]=model
+                    if source_gain:
+                        self.heat_sources.applied[rid] = (model.fitted_at, source_gain)
+                    else:
+                        self.heat_sources.applied.pop(rid, None)
                     self.learning_status[rid]=status
                 elif self.model(rid,self.last_tick) is None:
-                    early,early_status=await self.hass.async_add_executor_job(identify_early,data)
+                    args = (data, source_gain) if source_gain else (data,)
+                    early,early_status=await self.hass.async_add_executor_job(identify_early,*args)
                     if self.closed or self.config["shadow"]:return
                     if self.segments[rid]!=segments[rid]:continue
                     if early:
@@ -1037,6 +1081,17 @@ class Runtime:
             self.fitting=False
 
     def saved(self):
+        samples = {rid: [] for rid in self.samples}
+        heat_samples = {}
+        for rid, history in self.samples.items():
+            signature = self.heat_sources.signature(rid)
+            levels = []
+            for sample in history:
+                row = asdict(sample)
+                levels.append(tuple(round(level, 4) for level in row.pop("source_levels")))
+                samples[rid].append(row)
+            if any(signature) and any(levels):
+                heat_samples[rid] = {"signature": signature, "levels": levels}
         return {"mode":self.mode,"control_signature":self.control_signature(),
                 "occupancy":save_windows(self.rooms,self.occupancy,self.last_tick),
                 "pid_memory":self.pid_memory_snapshot(),
@@ -1048,11 +1103,13 @@ class Runtime:
                 "morning":self.morning.saved(),"arrival_corrections":self.arrivals.corrections,
                 "models": {k:v.to_dict() for k,v in self.models.items()},
                 "solar":self.solar.saved(),
+                "heat_inputs": self.heat_sources.saved(),
+                "heat_input_samples": heat_samples,
                 "early_models": {k:asdict(v) for k,v in self.early_models.items()},
                 "early_gains":self.early_gains,
                 "adaptation": {rid: adaptive.saved() for rid, adaptive in self.adaptation.items()},
                 "group_adaptation": {"members": list(self.group_adaptation_members), "state": self.group_adaptation.saved()},
-                "samples": {k:[asdict(s) for s in v] for k,v in self.samples.items()},
+                "samples": samples,
                 "signatures": {r["id"]: self.signature(r) for r in self.plants}}
 
     @callback

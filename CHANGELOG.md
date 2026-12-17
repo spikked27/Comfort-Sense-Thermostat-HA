@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.5a1
+
+- Add optional heat sources under Heating. Choose an on/off entity or power sensor and the rooms it warms. Comfort Sense observes sources such as shared furnaces, fireplaces and appliances.
+- Learn extra warmth separately from the thermostat's own heating. A source must improve independent predictions before its gain can reduce baseline heat demand.
+
 ## 0.9.4a1
 
 - Show Auto Away on thermostat cards while home presence is setting the Away target.

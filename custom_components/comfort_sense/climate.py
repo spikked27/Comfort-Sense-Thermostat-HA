@@ -70,6 +70,7 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
                 "outdoor_temperature":r.outdoor,"outdoor_temperature_unit":"°C",
                 "outdoor_compensation":r.outdoor_compensation(),
                 "solar_gain":r.solar_summary(),
+                "heat_sources":r.heat_sources.summary() if r.config["heat_sources"] else {},
                 "schedules": r.schedule_plans,"schedule_status":r.schedule_status,
                 "morning_plan":r.morning_plan,
                 "controller_temperature_unit":"°C",

@@ -104,6 +104,35 @@ async def test_console_validation_preserves_offline_inputs_and_rejects_bad_edits
         checked_config(hass,entry,{**base,"heater":"switch.other"},"°C")
 
 
+async def test_other_heat_input_saves_and_keeps_existing_thermal_model(hass, hass_ws_client):
+    entry = await setup(hass)
+    hass.states.async_set("binary_sensor.furnace", "on")
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    fitted_at = dt_util.utcnow().timestamp()
+    runtime.models["room"] = ThermalModel(1., .05, 0., 600, .2, .5, fitted_at, 420)
+    runtime.applied["room"] = fitted_at
+    base = snapshot(hass)["entries"][0]
+    with pytest.raises(ValueError, match="power sensor"):
+        checked_config(hass, entry, {**base["config"], "heat_sources": [{"entity_id": "sensor.room"}]}, "°C")
+    ws = await hass_ws_client(hass)
+    settings = {**base["config"], "heat_sources": [{"entity_id": "binary_sensor.furnace", "rooms": ["room"]}]}
+    await ws.send_json({"id": 1, "type": "comfort_sense/save", "entry_id": entry.entry_id,
+                        "revision": base["revision"], "unit": "°C", "config": settings})
+    assert (await ws.receive_json())["success"]
+    await hass.async_block_till_done()
+    reloaded = hass.data[DOMAIN][entry.entry_id]
+    assert reloaded.models["room"].fitted_at == fitted_at
+    live = snapshot(hass)["entries"][0]["live"]["heat_sources"]["sources"][0]
+    assert live["entity_id"] == "binary_sensor.furnace"
+    assert live["status"] == "On"
+    assert not live["rooms"][0]["validated"]
+    hass.states.async_set("binary_sensor.furnace", "unavailable")
+    await hass.async_block_till_done()
+    reloaded.force_tick = True
+    await reloaded.tick()
+    assert reloaded.heat_sources.summary()["sources"][0]["status"] == "Unavailable"
+
+
 async def test_shadow_to_active_requires_acknowledgment_and_available_relay(hass):
     entry=await setup(hass)
     config=snapshot(hass)["entries"][0]["config"]
