@@ -24,9 +24,9 @@ Room-aware heating for Home Assistant, with gradual occupancy changes and learni
 ## What it does
 
 **Visual setup is built in.** Open **Comfort Sense** in the HA sidebar for a live
-health overview, visual room cards, searchable sensor pickers, phone alarms and
-native Schedule-helper connections. Required connections come first; optional
-behavior, protection and manual tuning stay in expandable sections.
+thermostat overview, expandable room editors, searchable sensor pickers, phone
+alarms and native Schedule-helper connections. Open **Settings** for heating
+inputs, preset temperatures and solar gain.
 [Console guide →](docs/CONSOLE.md)
 
 [![Comfort Sense console with example data](docs/assets/console.png)](docs/CONSOLE.md)
@@ -105,13 +105,13 @@ tap readings for Home Assistant's More Info dialog. [Cards and previews →](doc
 | **Room and Average temperature sensors** | Readings, learning status and excluded sensors. |
 | **Heat demand and Control status** | Understanding heat requests and Shadow behavior. |
 
-Turning the thermostat dial starts a **temporary hold**, one hour by default. While nobody is home, selecting any regular preset starts the same hold at that preset's temperature. This applies to automations too. Normal presence and schedule control resumes when the hold expires. Adjust the duration under device **Configuration** or **Preferences → Preset behavior**. Away uses its configured target and Average controller. At home, Boost uses its own timer.
+Turning the thermostat dial starts a **temporary hold**, one hour by default. While nobody is home, selecting any regular preset starts the same hold at that preset's temperature. This applies to automations too. Normal presence and schedule control resumes when the hold expires. Adjust the duration under device **Configuration** or **Settings → Presets → Holds & Sleep room**. Away uses its configured target and Average controller. At home, Boost uses its own timer.
 
 Select **Vacation** to hold the current target indefinitely. Adjust it with the dial and select another preset to end Vacation. Automatic Away, schedules and alarm warm-up pause until you exit. Vacation and its target survive a Home Assistant restart.
 
-Relay limits are under **Heating → Protection & cycling** or the native **Configure → Advanced** flow.
+Relay limits are under **Settings → Heating → Protection & cycling** or the native **Configure → Advanced** flow.
 
-Under **Heating → Other heat sources**, add an on/off entity or a power sensor for a shared furnace, fireplace or appliance. Choose the rooms it warms, or leave the room list clear to include all rooms. Comfort Sense observes the sources and learns their heat contribution during periods when the zone relay is off. A validated contribution can reduce baseline PID demand while its heat is present. An unavailable input provides no heat credit.
+Under **Settings → Heating → Other heat sources**, add an on/off entity or a power sensor for a shared furnace, fireplace or appliance. Choose the rooms it warms, or leave the room list clear to include all rooms. Comfort Sense observes the sources and learns their heat contribution during periods when the zone relay is off. A validated contribution can reduce baseline PID demand while its heat is present. An unavailable input provides no heat credit.
 
 For morning warm-up, create a **Schedule helper** using HA's weekly time-block
 editor, then connect it under **Comfort Sense → Configure → Scheduling**. Choose
@@ -154,4 +154,4 @@ Full cards show the active controller’s estimated solar warming rate (degrees 
 
 Set `expand_on_tap: true` on a Compact card to open a Full card with tabs for all permitted Comfort Sense thermostats. Rooms and thermostat tabs follow the integration automatically. Quick temperature buttons still act directly; detailed readings in the popup open native More Info. Full cards also accept `zone_tabs: true` independently.
 
-In the sidebar **Solar gain** page, choose the illuminance sensor and **Lights that affect this sensor** for each room. Automatic detection uses its HA area. **Choose lights** lets you include only lamps visible to that sensor and exclude unrelated grow lights, decorative lights or indicator LEDs. Leave the selected list empty when no artificial lights affect the reading. Selected lights that are on or unavailable pause uncertain sunlight observations. Daylight, weather, sensor freshness and model validation remain required. Set **Light sensor reporting** to **Only when lux changes** for sleepy devices. This accepts the last valid reading for up to 24 hours while the sensor is available. Regular updates mode checks for a new report within 15 minutes. Changing the affecting lights resets that room’s solar calibration and Average solar calibration; ordinary thermal/PID learning is retained.
+Under **Settings → Solar gain**, choose each room’s illuminance sensor. Expand **Reporting & room lights** to select which lights affect it. Automatic detection uses its HA area. **Choose lights** lets you include only lamps visible to that sensor and exclude unrelated grow lights, decorative lights or indicator LEDs. Leave the selected list empty when no artificial lights affect the reading. Selected lights that are on or unavailable pause uncertain sunlight observations. Daylight, weather, sensor freshness and model validation remain required. Set **Light sensor reporting** to **Only when lux changes** for sleepy devices. This accepts the last valid reading for up to 24 hours while the sensor is available. Regular updates mode checks for a new report within 15 minutes. Changing the affecting lights resets that room’s solar calibration and Average solar calibration; ordinary thermal/PID learning is retained.

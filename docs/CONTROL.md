@@ -242,7 +242,7 @@ models remain independent of the optional PID bias recovery.
 
 Changing the thermostat dial selects Manual for one hour by default; it does not
 edit Comfort, Away, Sleep or Boost temperatures. Manual hold duration is adjustable
-from 1 to 1,440 minutes under device Configuration or Preferences → Preset behavior.
+from 1 to 1,440 minutes under device Configuration or Settings → Presets → Holds & Sleep room.
 The hold follows the existing room-source policy while temporarily pausing native
 schedule and alarm targets. Its original deadline survives a restart. At expiry,
 the current preset and schedule are evaluated again; missed schedule blocks are

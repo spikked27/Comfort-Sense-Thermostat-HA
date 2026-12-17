@@ -20,11 +20,10 @@ action when something needs attention. The compact temperature strip shows the
 current reading, effective target and selected room, grouped rooms or Average.
 The target includes any active preset or comfort deadline.
 
-Four connection tiles separate required heating inputs from optional occupancy
-and outdoor inputs. Select a tile to open its setup page. Room cards show
-temperature, occupancy history, active membership and learning status. Detailed
-control diagnostics stay collapsed until needed. **Open thermostat controls**
-opens the normal HA climate dialog.
+Expand **Room readings & inputs** to check individual temperatures and sensor
+readiness. Open **Learning status** for model progress or **Heating & learning
+details** for live heat demand and relay feedback. **Thermostat controls** opens
+the Home Assistant climate dialog.
 
 Heat demand is the requested percentage of a heating cycle, not proof of burner
 activity. Heater feedback, Shadow mode and the current control reason are shown
@@ -32,30 +31,29 @@ separately. Observation-only mode never sends heater commands.
 
 ## Rooms
 
-Add a room, name it, and select its original temperature sensors. Search by
+Tap a room to edit it, or choose **Add room** and select its original temperature sensors. Search by
 friendly name or entity ID; each result includes its current state and unit.
 Only appropriate sensor types appear. Multiple sensors in one room are averaged.
 Comfort Sense's own calculated temperature entities cannot be selected as inputs.
 
 Occupancy sensors are optional. Rooms without them can still contribute to
-Average. Required temperature inputs and optional occupancy inputs show live
-connection status. Expand **Room behavior**, below the room cards, to change
+Average. Expand **Room behavior**, below the room list, to change
 reaction time, **Minimum occupied time (minutes)**, or grouping tolerance.
 The minimum defaults to 5 minutes. The page shows its equivalent percentage for
 the selected history window; Medium uses 30 minutes. Below-minimum rooms cannot
 lead or join an Auto group, and Auto uses Average when no room qualifies.
-The shared room protection buffer is under **Heating → Protection & cycling**.
+The shared room protection buffer is under **Settings → Heating → Protection & cycling**.
 
-Automatic tuning is the default. Expand **Room tuning** and choose Manual only
+Automatic tuning is the default. Expand **Room options** and choose Manual only
 when needed; gain fields appear conditionally. Removing a room also removes its
 schedule bindings and clears its Sleep-room selection. Review the draft before
 saving.
 
 ## Schedules
 
-Start with **Next comfort target** for the ready-by time, selected rooms, and
-estimated heating start. **Morning warm-up** puts **Rooms to prepare**,
-**Wake-up temperature**, and alarm sensors together without an expansion step.
+Start with **Next warm-up** for the ready-by time, selected rooms, and
+estimated heating start. Expand **Phone alarm warm-up** to select the alarm
+sensors, rooms to prepare and wake-up temperature.
 Choose Average of all rooms, Follow occupancy, or a particular room. Alarm filtering
 and person associations remain under **Alarm filtering & people**. Associate a person with a
 phone to skip it while that person is away. The clock-app allow list is still a
@@ -68,24 +66,25 @@ The connection controls whether to warm up before the block starts. Additional
 block-data units and overlap priority are under each schedule's expandable
 settings. Existing migrated weekly data remains intact until a helper replaces it.
 
-The **External preset schedules** section lists enabled external Scheduler
+The **External schedules** section lists enabled external Scheduler
 schedules that target this climate entity. It does not modify or import those
 schedules. A warning identifies days shared by multiple schedules. Boost still uses the thermostat's configured duration, independently
 of the length of an external Scheduler block.
 
-## Heating and Preferences
+## Settings
 
-Heating puts the required relay connection first, with optional outdoor and home
-presence inputs below it. Expand **Protection & cycling** for minimum on/off
+Open **Heating** for the heater relay, outdoor temperature, home presence
+and other heat sources. Expand **Protection & cycling** for minimum on/off
 times, cycle length, the shared room buffer and absolute cutoff. Timing inputs
 use minutes; the closed section summarizes the current values. Review a change out of Shadow mode carefully: it requires
 acknowledging that other controllers of that relay have been stopped and the
 relay must be available. Changing the relay or Shadow mode starts the thermostat
 Off; use the normal thermostat controls to select Heat afterward.
 
-Preferences starts with four temperature preset tiles. Boost duration and Sleep
-room are under **Preset behavior**. **PID tuning & learning** and **Sensor timing**
-stay collapsed by default. Warm-up limits are on Schedules. Average retains its own PID controller.
+Open **Presets** to set Comfort, Away, Sleep and Boost temperatures. Boost duration,
+manual hold duration and the Sleep room are under **Holds & Sleep room**.
+**PID tuning & learning** contains the Average controller settings.
+The temperature signal timeout is under **Heating**, and warm-up limits are on **Schedules**.
 The default Sleep-room choice uses the thermostat's temperature source (Auto,
 Average or the selected room). Select a specific Sleep room to pin it overnight.
 
@@ -111,9 +110,10 @@ visible even when a protection condition temporarily blocks heating.
 
 ## Save deliberately
 
-Edits are drafts until **Review & save → Save changes**. Switching sections keeps
-the draft. Changing thermostats asks before discarding unsaved edits. Discard
-returns to the last loaded settings.
+The save bar appears after an edit. **Save changes** applies the draft; activating
+heater control still asks for confirmation. Switching sections keeps the draft.
+Changing thermostats asks before discarding unsaved edits. **Discard** returns to
+the last loaded settings.
 
 If settings change elsewhere while a draft is open, the backend refuses the stale
 save. Reload the latest settings before editing again. Existing unavailable
@@ -126,5 +126,5 @@ integrations, external schedules and hardware are not changed by opening the pag
 
 Temperature adjustments in the thermostat dialog or dashboard select a temporary
 **Manual** hold. Overview shows its end time. Change the default one-hour duration
-under **Preferences → Preset behavior** or the device Configuration section. Saved
+under **Settings → Presets → Holds & Sleep room** or the device Configuration section. Saved
 preset tiles remain unchanged; choosing a preset ends the hold.

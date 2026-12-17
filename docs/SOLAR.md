@@ -1,7 +1,7 @@
 # Solar gain
 
 Open **Comfort Sense** in Home Assistant's sidebar, select a thermostat, then
-choose **Solar gain**. This feature is off by default.
+choose **Settings → Solar gain**. This feature is off by default.
 
 1. Select an **hourly weather forecast** with cloud cover or sunny conditions.
 2. Select a **light sensor** for each room you want to include. Use illuminance
