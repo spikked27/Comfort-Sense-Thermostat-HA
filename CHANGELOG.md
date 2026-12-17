@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.6a1
+
+- Redesign the sidebar for phones with visible navigation, a compact thermostat overview, expandable room editors and a focused Settings page.
+- Save ordinary edits in one step. Heater activation still requires confirmation. Live refreshes preserve open sections, scroll position and entity searches.
+
 ## 0.9.5a1
 
 - Add optional heat sources under Heating. Choose an on/off entity or power sensor and the rooms it warms. Comfort Sense observes sources such as shared furnaces, fireplaces and appliances.
