@@ -25,6 +25,7 @@ const assert = require("node:assert/strict");
     outdoor_sensor: "sensor.outside",
     solar_enabled: false,
     solar_weather_entity: "",
+    heat_sources: [],
     home_sensor: "",
     comfort_temperature: 70,
     sleep_temperature: 65,
@@ -572,6 +573,23 @@ const assert = require("node:assert/strict");
     await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(output,'solar-mobile.png'),fullPage:true});
   }
   assert.deepEqual(errors,[]);
+  await page.getByRole("tab", {name: "Heating", exact: true}).click();
+  await page.locator('details[data-disclosure="heat-sources"] > summary').click();
+  await page.getByRole("button", {name: "Add heat source"}).click();
+  const power = page.getByRole("combobox", {name: "Activity or power", exact: true});
+  await power.fill("sensor.");
+  assert.equal(await page.getByRole("option").filter({hasText: "Outdoor temperature"}).count(), 0);
+  await page.getByRole("option").filter({hasText: "Furnace power"}).click();
+  await page.locator('details[data-disclosure="heat-source-rooms:0"] > summary').click();
+  await page.locator('[data-heat-room="0"][value="living"]').check();
+  assert.deepEqual(await page.locator("comfort-sense-panel").evaluate(el => el.draft.heat_sources),
+    [{entity_id: "sensor.power", rooms: ["living"]}]);
+  await page.locator("comfort-sense-panel").evaluate(async el => { await el.load(true); });
+  assert.equal(await page.locator('details[data-disclosure="heat-sources"]').evaluate(el => el.open), true);
+  assert.equal(await page.locator('[data-heat-room="0"][value="living"]').isChecked(), true);
+  await page.getByRole("button", {name: "Remove source", exact: true}).click();
+  assert.deepEqual(await page.locator("comfort-sense-panel").evaluate(el => el.draft.heat_sources), []);
+  await page.getByRole("tab", {name: "Solar gain", exact: true}).click();
   await page.locator('comfort-sense-panel').evaluate(el=>{delete el.entry.config.solar_enabled;el.render();});
   assert.equal(await page.getByRole('heading',{name:'Restart Home Assistant to activate Solar gain',exact:true}).count(),1);
   assert.equal(await page.getByRole('switch',{name:'Enable solar gain',exact:true}).count(),0);

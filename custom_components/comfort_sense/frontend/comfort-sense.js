@@ -65,6 +65,9 @@ class SenseEntityPicker extends HTMLElement {
   allowed(e) {
     const domain = e.entity_id.split(".")[0];
     if(this.kind==='illuminance')return domain==='sensor'&&(e.device_class==='illuminance'||['lx','lux'].includes(e.unit));
+    if (this.kind === "heat_source")
+      return ["binary_sensor", "input_boolean", "switch"].includes(domain)
+        || (domain === "sensor" && ["W", "kW", "mW"].includes(e.unit));
     return this.kind === "temperature"
       ? domain === "sensor" && (e.device_class === "temperature" || ["°C", "°F", "K"].includes(e.unit))
       : this.kind === "timestamp"
@@ -218,7 +221,7 @@ class ComfortSensePanel extends HTMLElement {
       }
       this.error = "";
       if (!quiet || this.tab === "overview") this.render();
-      else {this.updateTop();this.updateSolar();this.updateLearning();}
+      else {this.updateTop();this.updateSolar();this.updateLearning();this.updateHeatSources();}
     } catch (e) {
       this.error = e.message || "Unable to load Comfort Sense. Check the integration is loaded.";
       if (!quiet) this.render();
@@ -646,9 +649,47 @@ class ComfortSensePanel extends HTMLElement {
       this.heading("Heating", "Connect the heating zone first. Add context for learning and Away mode.") +
       `<section class="card heater-card"><div class="cardhead"><div><span class="eyebrow">Required for heating</span><h2>Heater connection</h2></div>${this.pill(heater.ok ? "Connected" : "Offline", heater.ok ? "good" : "warning")}</div>${this.picker("Heater relay", "heater", "switch", false, "The switch that controls this thermostat’s heating zone.", "Required")}${this.selectionNote(this.draft.heater, "switch")}${!heater.ok ? `<div class="notice warning"><strong>Check the heater device</strong><span>The selected relay needs to report On or Off before heating control and learning can run.</span></div>` : ""}<div class="divider"></div><h3>Operating mode</h3>${this.toggle("Observation only (Shadow mode)", "shadow", "Enabled: observe rooms without sending heater commands.")}<p class="mode-caption">${this.draft.shadow ? "Observation only · your existing controller remains responsible for heat." : "Active control · stop other controllers of this relay before saving."}</p></section>
       <div class="section-heading"><h2>Optional inputs</h2><span class="muted">Enable the features you need</span></div><div class="grid"><section class="card"><div class="cardhead"><h2>Outdoor temperature</h2>${this.pill(outdoor.ok ? "Connected" : "For learning", outdoor.ok ? "good" : "")}</div>${this.picker("Outdoor temperature", "outdoor_sensor", "temperature", false, "Needed for thermal learning; basic temperature control can work without it.", "For learning")}${this.selectionNote(this.draft.outdoor_sensor)}</section><section class="card"><div class="cardhead"><h2>Home presence</h2>${this.pill(home.ok ? "Connected" : "Optional", home.ok ? "good" : "")}</div>${this.picker("Home presence", "home_sensor", "presence", false, "Use Away temperature after nobody is home.", "Optional")}${this.selectionNote(this.draft.home_sensor, "presence")}</section></div>
+      ${this.heatSourceSettings()}
       <details data-disclosure="protection" class="card disclosure protection-settings"><summary><span>Protection & cycling</span><span class="summary-value">${this.draft.min_on_seconds / 60} min on · ${this.draft.min_off_seconds / 60} min off</span></summary><div class="fields">${this.minutes("Minimum on time (minutes)", "min_on_seconds", "Complete a heating run, except when a safety cutoff takes priority.")}${this.minutes("Minimum off time (minutes)", "min_off_seconds", "Wait between runs, including after restart.")}${this.minutes("Heating cycle (minutes)", "pwm_seconds", "Must cover the minimum on + off time.", 2, 120)}${this.number(`Room protection buffer (${this.data.unit})`, "room_buffer", "One shared warm/cold buffer around the target. Set 0 to disable.", 'min="0"')}${this.number(`Absolute temperature limit (${this.data.unit})`, "max_temperature", "Safety cutoff above all preset targets.")}</div></details>
       <details data-disclosure="identity" class="card disclosure"><summary><span>Thermostat identity</span><span class="summary-value">${escapeHTML(this.draft.name)}</span></summary>${this.field("Thermostat name", "name")}</details>`
     );
+  }
+  heatSourceSettings() {
+    if (!Array.isArray(this.draft.heat_sources)) return "";
+    const sources = this.draft.heat_sources;
+    const editors = sources.map((source, index) => {
+      const rooms = this.draft.rooms.map(room =>
+        `<label class="row"><input type="checkbox" data-heat-room="${index}" value="${escapeHTML(room.id)}"${source.rooms.includes(room.id) ? " checked" : ""}>${escapeHTML(room.name || "Unnamed room")}</label>`
+      ).join("");
+      return `<section class="space" aria-label="Heat source ${index + 1}">
+        ${this.picker("Activity or power", `heat_sources.${index}.entity_id`, "heat_source", false, "", "Required")}
+        <details data-disclosure="heat-source-rooms:${index}"><summary>Affected rooms · ${source.rooms.length || "All"}</summary>
+          <p class="hint">Leave the list clear to include every room.</p>${rooms}
+        </details>
+        <p class="state-note" data-heat-source-status="${index}"></p>
+        <button class="button quiet danger" data-remove-heat-source="${index}">Remove source</button></section>`;
+    }).join("");
+    return `<details class="card disclosure" data-disclosure="heat-sources">
+      <summary><span>Other heat sources</span><span class="summary-value">${sources.length ? `${sources.length} connected` : "Optional"}</span></summary>
+      <p class="hint">Track heat from shared equipment, fireplaces or appliances using an on/off entity or power sensor. Comfort Sense only reads these inputs.</p>
+      <p class="state-note" data-other-heat-credit></p>${editors}
+      <button class="button space" data-add-heat-source ${sources.length >= 6 ? "disabled" : ""}>+ Add heat source</button>
+    </details>`;
+  }
+  updateHeatSources() {
+    if (this.tab !== "equipment" || !this.entry || !this.draft?.heat_sources) return;
+    const live = this.entry.live.heat_sources || {};
+    const credit = this.shadowRoot.querySelector("[data-other-heat-credit]");
+    if (credit) credit.textContent = live.baseline_reduction_percent > 0
+      ? `Other heat is reducing baseline demand by ${live.baseline_reduction_percent}%.` : "";
+    for (const node of this.shadowRoot.querySelectorAll("[data-heat-source-status]")) {
+      const source = this.draft.heat_sources[Number(node.dataset.heatSourceStatus)];
+      const reading = live.sources?.find(row => row.entity_id === source.entity_id);
+      node.textContent = !source.entity_id ? "" : !reading ? "Learning begins after saving."
+        : reading.status + " · " + (reading.rooms.some(room => room.applied) ? "Compensation ready"
+          : reading.rooms.some(room => room.validated) ? "Heat gain validated · waiting for zone model"
+          : "Collecting observations");
+    }
   }
   advanced() {
     const manual =
@@ -819,6 +860,7 @@ class ComfortSensePanel extends HTMLElement {
   }
   bind() {
     this.updateSolar();
+    this.updateHeatSources();
     this.shadowRoot
       .querySelector("[data-menu]")
       ?.addEventListener("click", () =>
@@ -899,7 +941,7 @@ class ComfortSensePanel extends HTMLElement {
     this.pickers.forEach(({ id, path, kind, multiple, label }) => {
       const el = this.shadowRoot.getElementById(id);
       el?.configure({
-        entities: this.data.entities,
+        entities: kind === "heat_source" ? this.data.entities.filter(e => e.entity_id !== this.draft.heater) : this.data.entities,
         selected: this.value(path),
         kind,
         multiple,
@@ -909,7 +951,7 @@ class ComfortSensePanel extends HTMLElement {
       el?.addEventListener("selection-changed", (e) => {
         this.setValue(path, e.detail);
         if (path === "alarm_sensors") this.render();
-        else this.updateSolar();
+        else { this.updateSolar(); this.updateHeatSources(); }
       });
     });
     this.shadowRoot.querySelectorAll("[data-reaction]").forEach(
@@ -947,6 +989,11 @@ class ComfortSensePanel extends HTMLElement {
             return;
           this.draft.rooms.splice(i, 1);
           this.draft.schedules = this.draft.schedules.filter((s) => s.source !== r.id);
+          if (this.draft.heat_sources) this.draft.heat_sources = this.draft.heat_sources.flatMap(source => {
+            if (!source.rooms.includes(r.id)) return [source];
+            const rooms = source.rooms.filter(id => id !== r.id);
+            return rooms.length ? [{...source, rooms}] : [];
+          });
           if (this.draft.sleep_room === r.id) this.draft.sleep_room = "";
           if (this.draft.morning_source === r.id) this.draft.morning_source = "Average";
           this.dirty = true;
@@ -975,6 +1022,24 @@ class ComfortSensePanel extends HTMLElement {
           this.render();
         }),
     );
+    this.shadowRoot.querySelector("[data-add-heat-source]")?.addEventListener("click", () => {
+      this.setValue("heat_sources", [...this.draft.heat_sources, {entity_id: "", rooms: []}]);
+      this.render();
+    });
+    this.shadowRoot.querySelectorAll("[data-remove-heat-source]").forEach(button => {
+      button.onclick = () => {
+        this.setValue("heat_sources", this.draft.heat_sources.filter((_, i) => i !== Number(button.dataset.removeHeatSource)));
+        this.render();
+      };
+    });
+    this.shadowRoot.querySelectorAll("[data-heat-room]").forEach(box => {
+      box.onchange = () => {
+        const index = Number(box.dataset.heatRoom);
+        const rooms = [...this.shadowRoot.querySelectorAll(`[data-heat-room="${index}"]:checked`)].map(input => input.value);
+        this.setValue(`heat_sources.${index}.rooms`, rooms);
+        box.closest("details").querySelector("summary").textContent = `Affected rooms · ${rooms.length || "All"}`;
+      };
+    });
   }
   review() {
     const changed = Object.keys(this.draft).filter(

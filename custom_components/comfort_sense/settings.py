@@ -1,7 +1,7 @@
 """Validate shared settings for setup, options and stored entry data."""
 import math
 from datetime import time
-from .const import DEFAULTS, OCCUPANCY_WINDOWS
+from .const import DEFAULTS, HEAT_SOURCE_DOMAINS, HEAT_SOURCE_LIMIT, OCCUPANCY_WINDOWS
 from .scheduling import migrate_config
 
 
@@ -70,6 +70,24 @@ def validate(config):
         names.add(room["name"])
         if not room.get("temperature_sensors"):
             raise ValueError("Every room needs a temperature sensor")
+    heat_sources = config["heat_sources"]
+    if not isinstance(heat_sources, list) or len(heat_sources) > HEAT_SOURCE_LIMIT:
+        raise ValueError(f"Choose up to {HEAT_SOURCE_LIMIT} other heat sources")
+    seen = set()
+    for source in heat_sources:
+        if not isinstance(source, dict):
+            raise ValueError("Invalid heat source settings")
+        entity = source.get("entity_id")
+        if not isinstance(entity, str) or entity.partition(".")[0] not in HEAT_SOURCE_DOMAINS or not entity.partition(".")[2]:
+            raise ValueError("Select an on/off entity or power sensor for each heat source")
+        if entity == config["heater"] or entity in seen:
+            raise ValueError("Select a different entity for each heat source, separate from the heater relay")
+        seen.add(entity)
+        assigned = source.get("rooms", [])
+        if not isinstance(assigned, list) or any(not isinstance(rid, str) or rid not in ids for rid in assigned):
+            raise ValueError("Heat source refers to a missing room")
+        source["rooms"] = sorted(set(assigned))
+    config["heat_sources"] = sorted(heat_sources, key=lambda source: source["entity_id"])
     schedule_ids=set()
     if config["solar_enabled"] and (not weather or not config["outdoor_sensor"] or not any(r["solar_sensor"] for r in rooms)):
         raise ValueError("Solar gain needs a weather source, outdoor temperature and at least one room light sensor")
