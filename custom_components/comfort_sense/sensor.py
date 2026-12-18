@@ -132,7 +132,7 @@ class ComfortDeadline(ComfortSenseEntity, SensorEntity):
                          "Estimated heating start" if start else "Ready by")
 
     def plan(self):
-        plans=self.runtime.schedule_plans
+        plans=[plan for plan in self.runtime.schedule_plans if plan["preheat_enabled"]]
         selected=choose(plans)
         return min(selected or plans,key=lambda p:p["start"],default=None)
 

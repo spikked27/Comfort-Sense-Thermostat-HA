@@ -2,9 +2,24 @@
 
 [← Overview](../README.md) · [User guide](USER_GUIDE.md)
 
-Comfort Sense uses Home Assistant's native **Schedule helpers**. Edit times in the
-familiar weekly grid, independently of your rooms, sensors or heating equipment.
-Phone alarms can supply a morning deadline to the same warm-up planner.
+Comfort Sense plans heating from connected Home Assistant **Schedule helpers**,
+**Scheduler** Comfort events, and phone alarms. A Ready by time is when you want
+the room at temperature. Comfort Sense estimates when to start heating. Edit
+schedule times in the original schedule editor.
+
+## Use an existing Scheduler schedule
+
+If you use the optional [Scheduler integration](https://github.com/nielsfaber/scheduler-component),
+schedule the **Comfort** preset directly on your Comfort Sense thermostat.
+Comfort Sense reads the next start from Scheduler and uses the thermostat's
+saved Comfort temperature. Changes in Scheduler take effect on the next
+control cycle. Scheduler still changes the preset at the deadline. Comfort
+Sense checks the action's conditions and stops preheating if the schedule is disabled.
+
+See upcoming deadlines under **Comfort Sense → Schedules → Next warm-up**.
+Choose **Rooms to prepare** under **Warm-up settings** for Scheduler events and
+phone alarms. If both need preheating at once, the earlier pending deadline goes first.
+Ready by applies to heating. A lower scheduled target takes effect at its start time.
 
 ## Phone-alarm morning comfort
 
@@ -55,9 +70,10 @@ needs at least 48 hours, 400 valid samples and 12 heating transitions, plus vali
 48 hours alone does not guarantee acceptance. Outdoor and relay observations are
 required for learning. Manual PID remains available independently of preheating.
 
-Once preheat starts, it stays active through the deadline, maintaining the target
-until the weekly block or alarm hold ends. **Ready by** and **Estimated heating
-start** sensors show the selected plan (or nearest future plan), its target,
+Preheating runs up to the deadline. A native Schedule block or phone alarm hold
+then maintains its target until it ends. For Scheduler events, Scheduler applies
+Comfort at the deadline and normal thermostat control resumes. **Ready by** and
+**Estimated heating start** sensors show the selected plan or nearest future plan, its target,
 confidence and reachability. Control status reports preheating versus scheduled
 comfort. The ordinary **Active room** sensor continues to name the rooms controlled.
 During preheating, the planner can raise ordinary PID demand to the estimated
@@ -76,9 +92,9 @@ needed, or retains the start of an already-running warm-up.
 
 ## Morning warm-up controls
 
-Open **Comfort Sense → Schedules → Morning warm-up**. The main controls are
-visible together: enable phone alarms, choose **Rooms to prepare**, set the
-**Wake-up temperature**, and select the alarm sensors.
+Open **Comfort Sense → Schedules → Phone alarm warm-up** to enable alarms, set
+the **Wake-up temperature**, and select the alarm sensors. **Warm-up settings**
+contains the shared **Rooms to prepare** setting.
 
 - **Average of all rooms:** each configured room in this thermostat's zone has
   equal weight. Individual rooms can be warmer or cooler than the average.
@@ -86,10 +102,10 @@ visible together: enable phone alarms, choose **Rooms to prepare**, set the
 - **A named room:** only that room determines the wake-up target. A warm bedroom
   does not request heating just because another room is cooler.
 
-The **Next comfort target** preview shows the saved target, room selection,
+The **Next warm-up** preview shows the saved target, room selection,
 ready-by time, and estimated heating start. When settings are edited, it requests
-a save before showing a new heating estimate. **Warm-up limits & learning** is
-on the same page, separate from equipment and sensor settings.
+a save before showing a new heating estimate. **Warm-up settings** on the same
+page contains the maximum lead time and the fallback heating rate.
 
 Full, Medium, and Compact cards show upcoming valid alarms, including the target
 and source. They distinguish planned heating, active preheat, current readiness,
@@ -112,11 +128,12 @@ cannot guarantee arrival when heating capacity or room protections prevent it.
 2. Name it, such as **Weekday morning comfort**.
 3. Drag blocks on the days you want. For example, Monday–Friday **07:00–09:00**.
 4. Save it.
-5. Open **Integrations → Comfort Sense Thermostat → Configure → Scheduling**.
-6. Choose **Connect a Schedule helper**, select it, and choose a room, **Auto** or
-   **Average**, your desired target, and whether to preheat. Review and save.
+5. Open **Comfort Sense → Schedules → Weekly schedules** in the sidebar.
+6. Choose **Connect schedule**, select the helper, and choose a room, **Auto** or
+   **Average** and the target temperature. Save. **Ready when the block starts**
+   is enabled by default.
 
-When preheat is enabled, **the block start is the desired comfort arrival time**.
+Preheating is enabled by default. **The block start is the desired comfort arrival time.**
 Comfort Sense estimates how early to start using the selected room's model, or
 Average's model for Average control. The schedule block stays unchanged: 07:00 is
 still the time you asked for comfort, even if warm-up begins at 05:00.
@@ -125,6 +142,10 @@ With preheat disabled, the target takes effect at the block start. At the block
 end, ordinary Comfort/Sleep/occupancy control resumes. Schedules do not turn an Off
 thermostat on. Confirmed Away suppresses scheduling, and manual Boost temporarily
 takes precedence.
+
+Saving schedule, alarm, or preset settings keeps a running Boost and its original
+end time. Changing equipment or room sensor assignments can require a controller
+reload. When the relay stops, its configured minimum off time applies.
 
 ## Scheduling settings
 

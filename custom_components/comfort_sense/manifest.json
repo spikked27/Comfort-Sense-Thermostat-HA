@@ -1,7 +1,7 @@
 {
   "domain": "comfort_sense",
   "name": "Comfort Sense Thermostat",
-  "version": "0.9.6a1",
+  "version": "0.9.7a1",
   "codeowners": [
     "@spikked27"
   ],
@@ -16,6 +16,7 @@
   "after_dependencies": [
     "recorder",
     "schedule",
+    "scheduler",
     "weather"
   ],
   "iot_class": "local_push",

@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er, area_registry as ar
 from .const import DEFAULTS, DOMAIN, HEAT_SOURCE_DOMAINS, OCCUPANCY_WINDOWS
 from .heat_sources import POWER_SCALE
 from .settings import validate
+from .scheduler import comfort_slots
 from .units import display_temperature, native_temperature, display_rate, native_rate
 
 URL="/comfort_sense_static"
@@ -143,10 +144,10 @@ def snapshot(hass):
                 "learning":data.get("tuning_status","Waiting for observations"),"learned":bool(data.get("model")),
                 "excluded":data.get("excluded_sensors",[])})
         external=[]
+        ready_by={schedule["entity_id"] for schedule, _, _ in comfort_slots(hass, climate)}
         for state in hass.states.async_all("switch"):
-            if climate and climate in state.attributes.get("entities",[]) and "timeslots" in state.attributes and state.state=="on":
-                external.append({"name":state.name,"entity_id":state.entity_id,"days":state.attributes.get("weekdays",[]),"timeslots":state.attributes.get("timeslots",[])})
-        if external:issue("warning","External schedules connected",f"{len(external)} Scheduler schedules also change this thermostat. Review preset timing and boost duration.","schedules")
+            if climate and climate in state.attributes.get("entities",[]) and "timeslots" in state.attributes and state.state in ("on","triggered"):
+                external.append({"name":state.name,"entity_id":state.entity_id,"days":state.attributes.get("weekdays",[]),"timeslots":state.attributes.get("timeslots",[]),"ready_by":state.entity_id in ready_by})
         entries.append({"entry_id":entry.entry_id,"revision":revision(config),"name":config["name"],"config":converted(config,unit,True),
             "climate_entity":climate,"issues":issues,"rooms":rooms,"external_schedules":external,
             "live":{"mode":runtime.mode if runtime else "off","preset":("manual" if runtime.manual_active() else runtime.selected_preset()) if runtime else "comfort",

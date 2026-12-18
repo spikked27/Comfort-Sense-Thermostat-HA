@@ -46,3 +46,20 @@ async def test_explicit_off_is_saved_immediately_and_survives_reload(hass):
     await hass.async_block_till_done()
     assert hass.data[DOMAIN][entry.entry_id].mode=="off"
     assert hass.states.get("climate.test_heat_thermostat").state=="off"
+
+
+async def test_boost_keeps_original_end_across_reload_and_expires(hass, freezer):
+    freezer.move_to("2026-12-17 11:00:00+00:00")
+    entry, runtime = await setup(hass)
+    await runtime.change(mode="heat")
+    await runtime.select_preset("boost")
+    until = runtime.boost_until
+    freezer.move_to("2026-12-17 11:20:00+00:00")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    restored = hass.data[DOMAIN][entry.entry_id]
+    assert restored.preset == "boost"
+    assert restored.boost_until == until
+    freezer.move_to("2026-12-17 12:01:00+00:00")
+    await restored.tick()
+    assert restored.preset == "comfort"

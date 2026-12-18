@@ -18,6 +18,16 @@ units=sys.modules["comfort_schedule_test.units"]
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_scheduler_and_alarm_choose_earliest_then_preheat_for_higher_target(self):
+        shared = {"active": True, "phase": "preheat", "priority": 10, "source": "Average"}
+        alarm = {**shared, "binding_id": "morning_alarm", "start": 1000, "target": 20}
+        scheduler = {**shared, "binding_id": "scheduler:morning:0", "start": 1100, "target": 21}
+        self.assertEqual(scheduling.choose([alarm, scheduler]), [alarm])
+        alarm["phase"] = "active"
+        self.assertEqual(scheduling.choose([alarm, scheduler]), [scheduler])
+        scheduler["target"] = 19
+        self.assertEqual(scheduling.choose([alarm, scheduler]), [alarm])
+
     def binding(self):
         return {"id":"morning","name":"Morning","entity_id":"schedule.morning","source":"Average",
             "target":21,"preheat":True,"priority":0,"data_temperature_unit":"°F"}

@@ -48,8 +48,8 @@ async def async_setup_entry(hass, entry):
 
 async def reload_entry(hass, entry):
     runtime=hass.data.get(DOMAIN,{}).get(entry.entry_id)
-    if runtime and runtime.config==validate({**entry.data,**entry.options}):
-        return  # configuration entities already applied these settings in place
+    if runtime and await runtime.apply_entry_options(validate({**entry.data,**entry.options})):
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 

@@ -190,11 +190,11 @@
       if(pauses[status])return {title:'Alarm · '+when,detail:goal+' · '+pauses[status],status};
       if(active)return {title:active.label,detail:goal+' · '+active.detail,status:'active'};
       if(plan.active===true)return {title:'Alarm · '+when,detail:goal+' · Another schedule has priority',status:'overridden'};
-      let detail=plan.heat_needed===false?'At target now':plan.preheat_enabled===false?'Starts at alarm':null;
+      let detail=plan.preheat_enabled===false?'Target changes at alarm':plan.heat_needed===false?'At target now':null;
       const estimated=number(plan.estimated_start);
       if(!detail&&estimated!==null)detail=(estimated*1000>now?'Starts ≈ ':'Start due ≈ ')+this._time(estimated*1000);
       if(!detail)detail='Start estimate pending';
-      if(plan.reachable===false&&status!=='unavailable')detail+=' · Target may be late';
+      if(plan.preheat_enabled!==false&&plan.reachable===false&&status!=='unavailable')detail+=' · Target may be late';
       return {title:'Alarm · '+when,detail:goal+' · '+detail,status:status||'scheduled'};
     }
     _query(selector) { return this.shadowRoot.querySelector(selector); }

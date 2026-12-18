@@ -420,6 +420,7 @@ const assert = require("node:assert/strict");
   await openFold("external-schedules");
   assert.equal(await page.getByText("Multiple schedules on Friday.", { exact: true }).count(), 1);
   await openFold("phone-alarm");
+  await openFold("warmup-limits");
   assert.equal(await page.getByRole("combobox", {name:"Rooms to prepare",exact:true}).isVisible(),true);
   await page.getByRole("combobox", {name:"Rooms to prepare",exact:true}).focus();
   await page.getByRole("combobox", {name:"Rooms to prepare",exact:true}).selectOption("Average");
@@ -581,7 +582,7 @@ const assert = require("node:assert/strict");
     entry.issues=[];el.dirty=false;await el.load();
   });
   await openPage("Schedules");
-  await openFold("phone-alarm");
+  await openFold("warmup-limits");
   assert.equal(await page.getByRole('combobox',{name:'Rooms to prepare',exact:true}).inputValue(),'Average');
   assert.equal(await page.getByText(/Heating starts ≈/).count(),1);
   if(output){

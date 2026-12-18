@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.7a1
+
+- Use existing Scheduler Comfort actions as Ready by deadlines. Comfort Sense reads upcoming times and conditions from Scheduler, so edits take effect automatically. Native Home Assistant Schedule helpers and phone alarms still provide deadlines.
+- Apply Ready by to heating. A lower target takes effect at the scheduled time. See upcoming plans and estimated heating starts on the Schedules page.
+- Save schedule, alarm, preset and other routine settings without unloading the thermostat or interrupting an active heat call. Boost keeps its original end time across routine saves and required reloads. Minimum relay on and off times still apply.
+- Update through HACS with prereleases enabled, then restart Home Assistant to load the new version.
+
 ## 0.9.6a1
 
 - Redesign the sidebar for phones with visible navigation, a compact thermostat overview, expandable room editors and a focused Settings page.
