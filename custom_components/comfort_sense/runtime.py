@@ -9,6 +9,7 @@ import math
 
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -18,6 +19,7 @@ from .control import Occupancy, PID, Relay, RoomGuard, GroupForecast, celsius, d
 from .learning import Sample, ThermalModel, EarlyResponse, identify, identify_early
 from .settings import validate
 from .scheduling import windows, choose
+from .scheduler import deadlines as scheduler_deadlines
 from .morning import MorningAlarms, ArrivalLearning
 from .memory import MAX_BIAS, MAX_AGE, recovered_bias
 from .occupancy import restore_windows, save_windows
@@ -26,6 +28,18 @@ from .solar_runtime import SolarInputs
 from .heat_sources import HeatInputs, MODEL_MAX_AGE, learn_heat_gain
 
 _LOGGER = logging.getLogger(__name__)
+
+# These settings use the existing sensors, relay, and room entities.
+LIVE_OPTIONS = frozenset({
+    "schedules", "morning_enabled", "morning_duration", "morning_target", "morning_source",
+    "alarm_sensors", "alarm_owners", "alarm_window_start", "alarm_window_end",
+    "max_preheat_minutes", "fallback_heat_rate", "home_sensor", "away_delay_minutes",
+    "comfort_temperature", "away_temperature", "sleep_temperature", "boost_temperature",
+    "sleep_room", "boost_minutes", "manual_hold_minutes", "room_buffer", "max_temperature",
+    "sensor_timeout_minutes", "reaction_time", "minimum_occupancy_minutes", "occupancy_margin",
+    "average_tuning_mode", "average_kp", "average_ki", "average_kd",
+})
+SCHEDULE_INPUTS = {"schedules", "alarm_sensors", "alarm_owners", "home_sensor"}
 
 
 class Runtime:
@@ -89,6 +103,7 @@ class Runtime:
         self.arrivals=ArrivalLearning()
         self.preheat_latches={}
         self.listeners, self.unsubs = [], []
+        self.unsub_inputs = None
         self.lock = asyncio.Lock()
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.closed = False
@@ -116,6 +131,10 @@ class Runtime:
         self.targets = {k: float(v) for k, v in saved.get("targets", {}).items()
                         if k in self.pids and math.isfinite(float(v)) and 5 <= float(v) < self.config["max_temperature"]}
         now = dt_util.utcnow().timestamp()
+        boost_until = saved.get("boost_until")
+        if (self.mode == "heat" and saved.get("preset") == "boost"
+                and isinstance(boost_until, (int, float)) and now < boost_until <= now + 86400):
+            self.preset, self.boost_until = "boost", boost_until
         previous = saved.get("comfort_temperature")
         if previous is None:
             previous = next((self.targets[r["id"]] for r in self.rooms if r["id"] in self.targets), self.comfort_temperature)
@@ -213,6 +232,14 @@ class Runtime:
             self.occupancy[room["id"]].restore(intervals[room["id"]],observed_at,window)
         self.last_tick = observed_at
         self.force_tick = True
+        self.watch_inputs()
+        self.unsubs.append(async_track_time_interval(self.hass, self.tick, timedelta(seconds=30)))
+        await self.tick()
+
+    @callback
+    def watch_inputs(self):
+        if self.unsub_inputs:
+            self.unsub_inputs()
         entities = {self.config["heater"], self.config["outdoor_sensor"], self.config["home_sensor"]}
         entities.update(self.heat_sources.entities)
         entities.update(s["entity_id"] for s in self.config["schedules"])
@@ -225,9 +252,8 @@ class Runtime:
         for r in self.rooms:
             entities.update(r["temperature_sensors"] + r["occupancy_sensors"])
             if self.config['solar_enabled'] and r.get('solar_sensor'):entities.add(r['solar_sensor'])
-        self.unsubs.append(async_track_state_change_event(self.hass, list(entities - {""}), self.changed))
-        self.unsubs.append(async_track_time_interval(self.hass, self.tick, timedelta(seconds=30)))
-        await self.tick()
+        self.unsub_inputs = async_track_state_change_event(
+            self.hass, list(entities - {""}), self.changed)
 
     def signature(self, room):
         sensors = sorted(room["temperature_sensors"]) if room["id"] != AVERAGE else sorted([r["id"],sorted(r["temperature_sensors"])] for r in self.rooms)
@@ -545,7 +571,7 @@ class Runtime:
     def minimum_occupancy_score(self):
         return self.config["minimum_occupancy_minutes"]/self.occupancy_window_minutes
 
-    def plan_schedules(self,now,valid,scores,away):
+    def plan_schedules(self,now,valid,scores,away,current_target):
         preset = self.selected_preset(now)
         if preset == "vacation":
             self.morning.status = "Paused for Vacation"
@@ -573,10 +599,16 @@ class Runtime:
         plans=[]
         bindings=list(self.config["schedules"])
         if alarm:
-            bindings.append({"id":"morning_alarm","entity_id":"","alarm_window":alarm})
+            bindings.append({"id":"morning_alarm","entity_id":"","deadline_window":alarm})
+        if "scheduler" in self.hass.data:
+            climate = er.async_get(self.hass).async_get_entity_id(
+                "climate", DOMAIN, f"{self.entry.entry_id}_climate")
+            for window in scheduler_deadlines(self.hass, climate, now, self.config["morning_source"],
+                                              self.comfort_temperature):
+                bindings.append({"id":window.binding_id,"entity_id":"","deadline_window":window})
         for binding in bindings:
-            if "alarm_window" in binding:
-                candidates=[binding["alarm_window"]]
+            if "deadline_window" in binding:
+                candidates=[binding["deadline_window"]]
             else:
                 candidates=None
             weekly=binding.get("weekly") if not binding["entity_id"] else self.schedule_cache.get(binding["entity_id"])
@@ -613,26 +645,37 @@ class Runtime:
                     if prediction["confidence"]=="learned" and prediction["heat_needed"]:
                         prediction["lead_seconds"]=max(0,min(self.config["max_preheat_minutes"]*60,
                             prediction["lead_seconds"]+self.arrivals.corrections.get(window.source,0)))
-                    prediction["estimated_start"]=(window.start-prediction["lead_seconds"] if window.preheat else window.start) if prediction["heat_needed"] else None
+                    can_preheat=window.preheat and window.target>=current_target
+                    prediction["estimated_start"]=(window.start-prediction["lead_seconds"]
+                        if can_preheat and prediction["heat_needed"] else None)
                     in_block=window.start<=now<window.end
                     key=(window.binding_id,window.start)
-                    preheating=(not in_block and window.preheat and temperature is not None and
+                    preheating=(not in_block and can_preheat and temperature is not None and
                                 (key in self.preheat_latches or temperature<window.target and window.start-prediction["lead_seconds"]<=now<window.start))
                     if preheating:
                         self.preheat_latches.setdefault(key,prediction["estimated_start"])
-                    if key in self.preheat_latches:
+                    if can_preheat and key in self.preheat_latches:
                         prediction["estimated_start"]=self.preheat_latches[key]
                     plans.append({**prediction,"active":in_block or preheating,"phase":"active" if in_block else "preheat",
                         "binding_id":window.binding_id,"entity_id":window.entity_id,"name":window.name,
                         "source_name":next((r["name"] for r in self.rooms if r["id"]==window.source),window.source),
-                        "current_temperature":temperature,"preheat_enabled":window.preheat,
-                        "status":"unavailable" if temperature is None else "comfort" if in_block else "preheating" if preheating else "at_target" if not prediction["heat_needed"] else "scheduled" if window.preheat else "starts_at_alarm",
+                        "current_temperature":temperature,"preheat_enabled":can_preheat,
+                        "status":"unavailable" if temperature is None else "comfort" if in_block else
+                                 "starts_at_deadline" if not can_preheat else "preheating" if preheating else
+                                 "at_target" if not prediction["heat_needed"] else "scheduled",
                         "source":window.source,"target":window.target,"start":window.start,"end":window.end,
                         "priority":window.priority})
             except (ValueError,TypeError,KeyError,OverflowError):
                 self.schedule_status[binding["id"]]="Invalid schedule block data"
+        current_plans=choose([p for p in plans if p["phase"]=="active"])
+        if current_plans:
+            scheduled_target=max(p["target"] for p in current_plans)
+            for plan in plans:
+                if plan["phase"]=="preheat" and plan["target"]<scheduled_target:
+                    plan.update(active=False, preheat_enabled=False, estimated_start=None,
+                                status="starts_at_deadline")
         self.schedule_plans=plans
-        present={(p["binding_id"],p["start"]) for p in plans}
+        present={(p["binding_id"],p["start"]) for p in plans if p["preheat_enabled"]}
         self.preheat_latches={k:v for k,v in self.preheat_latches.items() if k in present}
         selected=choose(plans)
         alarm_plan=next((p for p in plans if p["binding_id"]=="morning_alarm"),None)
@@ -728,7 +771,7 @@ class Runtime:
             self.auto_room = next(iter(auto_selection)) if len(auto_selection)==1 else None
             if preset == "sleep" and self.config["sleep_room"] and not away:
                 source = self.config["sleep_room"]
-            scheduled=self.plan_schedules(now,valid,scores,away)
+            scheduled=self.plan_schedules(now,valid,scores,away,target)
             self.target_origin=("Manual hold" if self.manual_active(now) else f"{preset.title()} hold" if self.preset_hold
                 else "Away · home presence" if away and preset!="away" else "Away preset" if away
                 else " + ".join(p["name"] for p in scheduled) if scheduled else preset.title()+" preset")
@@ -1097,6 +1140,7 @@ class Runtime:
                 "pid_memory":self.pid_memory_snapshot(),
                 "preset": self.preset, "source": self.source, "comfort_temperature":self.comfort_temperature,
                 "preset_storage_version":1,
+                "boost_until":self.boost_until,
                 "configured_comfort_temperature":self.config["comfort_temperature"],
                 "manual_hold":{"temperature":self.manual_temperature,"preset":self.preset_hold,"until":self.manual_until},
                 "vacation_temperature":self.vacation_temperature,
@@ -1149,7 +1193,16 @@ class Runtime:
             self.save_later()
             await self.tick()
 
-    async def configure(self, values, room_id=None):
+    async def apply_entry_options(self, candidate):
+        """Update settings in place when the same controller can still serve the entry."""
+        changes = {key: value for key, value in candidate.items() if self.config.get(key) != value}
+        if set(changes) - LIVE_OPTIONS:
+            return False
+        if changes:
+            await self.configure(changes, persist=False)
+        return True
+
+    async def configure(self, values, room_id=None, *, persist=True):
         """Persist entity settings immediately, without unloading an active controller."""
         async with self.lock:
             candidate=deepcopy(self.config)
@@ -1163,6 +1216,12 @@ class Runtime:
                 self.save_later()
             self.config=candidate
             self.rooms=candidate["rooms"]
+            if not room_id and values.keys() & SCHEDULE_INPUTS:
+                self.watch_inputs()
+            if not room_id and "schedules" in values:
+                self.last_schedule_refresh = 0
+                self.schedule_cache.clear()
+                self.schedule_status.clear()
             for room in self.rooms:
                 plant=next(p for p in self.plants if p["id"]==room["id"])
                 plant.update(room)
@@ -1171,16 +1230,22 @@ class Runtime:
             for plant in self.plants:
                 rid=plant["id"];model=self.model(rid,dt_util.utcnow().timestamp())
                 gains=self.automatic_gains(plant,dt_util.utcnow().timestamp())
-                self.pids[rid].tune(*gains)
+                pid=self.pids[rid]
+                if gains != (pid.kp,pid.ki,pid.kd):
+                    pid.tune(*gains)
                 if model and plant["tuning_mode"]=="auto":self.applied[rid]=model.fitted_at
                 else:self.applied.pop(rid,None)
-            self.hass.config_entries.async_update_entry(self.entry,options=deepcopy(candidate))
+            if persist:
+                self.hass.config_entries.async_update_entry(self.entry,options=deepcopy(candidate))
             self.force_tick=True
         await self.tick()
 
     async def stop(self):
         async with self.lock:
             self.closed = True
+            if self.unsub_inputs:
+                self.unsub_inputs()
+                self.unsub_inputs = None
             for unsub in self.unsubs:
                 unsub()
             self.unsubs.clear()

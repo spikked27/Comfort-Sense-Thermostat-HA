@@ -889,14 +889,11 @@ class ComfortSensePanel extends HTMLElement {
     const rows = schedules.map(schedule => `<div class="plan">
       <strong>${escapeHTML(schedule.name)}</strong>
       <span class="muted">${escapeHTML(schedule.days.map(day => names[day] || day).join(", "))}</span>
+      ${schedule.ready_by ? '<span class="state-note">Ready by scheduled Comfort</span>' : ''}
       <span class="state-note">${escapeHTML(schedule.timeslots.join(" / "))}</span>
     </div>`).join("");
-    return this.fold("External schedules", `${schedules.length} connected`,
+    return this.fold("Scheduler", `${schedules.length} connected`,
       "external-schedules", (sharedDays.length ? `<p class="notice warning">Multiple schedules on ${escapeHTML(sharedDays.map(day => names[day] || day).join(", "))}.</p>` : "") + rows);
-  }
-  morningSourceNote() {
-    return this.draft.morning_source === "Average" ? "Every room counts equally."
-      : this.draft.morning_source === "Auto" ? "Follows occupancy at warm-up time." : "";
   }
   morningCard() {
     const enabled = this.draft.morning_enabled;
@@ -904,9 +901,7 @@ class ComfortSensePanel extends HTMLElement {
     const controls = this.toggle("Use phone alarms", "morning_enabled",
       "Aim to reach the wake-up temperature by the next alarm.") + (enabled ? `
       ${this.picker("Next-alarm sensors", "alarm_sensors", "timestamp", true, "", "Required")}
-      <div class="fields space">${this.number(`Wake-up temperature (${this.data.unit})`, "morning_target")}
-        ${this.select("Rooms to prepare", "morning_source", this.sources())}</div>
-      <p class="hint" data-morning-source-note>${this.morningSourceNote()}</p>
+      <div class="fields space">${this.number(`Wake-up temperature (${this.data.unit})`, "morning_target")}</div>
       <details data-disclosure="morning-window"><summary>Alarm filtering &amp; people</summary>
         <div class="fields">${this.field("Earliest alarm", "alarm_window_start", "time")}
           ${this.field("Latest alarm", "alarm_window_end", "time")}
@@ -943,6 +938,8 @@ class ComfortSensePanel extends HTMLElement {
       ${this.fold("Weekly schedules", this.draft.schedules.length ? `${this.draft.schedules.length} connected` : "Optional", "weekly-schedules", weekly)}
       ${this.externalSchedules()}
       ${this.fold("Warm-up settings", "", "warmup-limits", `<div class="fields">
+        <div>${this.select("Rooms to prepare", "morning_source", this.sources())}
+          <p class="hint">For phone alarms and Scheduler Comfort events.</p></div>
         ${this.number("Maximum preheat (minutes)", "max_preheat_minutes", "", 'min="15" max="480"')}
         ${this.number(`Fallback warm-up rate (${this.data.unit}/hour)`, "fallback_heat_rate", "Used while the thermostat learns.")}</div>`)}
     </div>`;
@@ -1046,14 +1043,15 @@ class ComfortSensePanel extends HTMLElement {
     const draftPreview=morningDirty?`<div class="plan"><strong>Morning warm-up · ${this.draft.morning_enabled?'After saving':'Disabled after saving'}</strong>${this.draft.morning_enabled?`<span class="muted">${escapeHTML(this.sourceName(this.draft.morning_source))} · ${this.temp(this.draft.morning_target)}${this.data.unit}</span><span class="state-note">Save to calculate the heating start.</span>`:''}</div>`:'';
     if(morningDirty)for(let i=plans.length-1;i>=0;i--)if(plans[i].binding_id==='morning_alarm')plans.splice(i,1);
     if(!plans.length)return draftPreview||`<span class="muted">${this.draft.morning_enabled?'Waiting for a valid wake-up alarm.':'No upcoming comfort deadline.'}</span>`;
-    const time=value=>new Date(value*1000).toLocaleTimeString(this._hass.locale?.language,{hour:'numeric',minute:'2-digit',timeZone:this._hass.config?.time_zone});
-    const paused={off:'Heating is off',shadow:'Shadow mode · no heater control',manual_hold:'Paused during a hold',away:'Paused while Away',boost:'Paused by Boost',overridden:'Another schedule has priority',unavailable:'Waiting for temperature'};
+    const time=value=>new Date(value*1000).toLocaleString(this._hass.locale?.language,{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:this._hass.config?.time_zone});
+    const paused={off:'Heating is off',shadow:'Shadow mode · no heater control',manual_hold:'Paused during a hold',away:'Paused while Away',boost:'Paused by Boost',overridden:'Another schedule has priority',unavailable:'Waiting for temperature',starts_at_deadline:'Target changes at the scheduled time'};
     return draftPreview+plans.sort((a,b)=>a.start-b.start).slice(0,5).map(p=>{
       const state=p.binding_id==='morning_alarm'&&morning?morning:p;
       const ready=state.heat_needed===false;
       const start=state.estimated_start;
       const detail=paused[state.status]||(ready?'At target now':Number.isFinite(start)?`Heating starts ≈ ${time(start)}`:'Start estimate pending');
-      return `<div class="plan row between"><div><strong>${escapeHTML(p.name)}</strong><span class="muted">${escapeHTML(this.sourceName(p.source))} · ${this.temp(this.data.unit==='°F'?p.target*1.8+32:p.target)}${this.data.unit}</span><p class="state-note">${escapeHTML(detail)}</p></div><div class="right"><span class="label">Ready by</span><strong>${time(p.start)}</strong><span class="muted">${ready?'No heat needed now':p.confidence==='learned'?'Learned estimate':'Learning estimate'}</span></div></div>`;
+      const scheduled=state.status==='starts_at_deadline';
+      return `<div class="plan row between"><div><strong>${escapeHTML(p.name)}</strong><span class="muted">${escapeHTML(this.sourceName(p.source))} · ${this.temp(this.data.unit==='°F'?p.target*1.8+32:p.target)}${this.data.unit}</span><p class="state-note">${escapeHTML(detail)}</p></div><div class="right"><span class="label">${scheduled?'Starts at':'Ready by'}</span><strong>${time(p.start)}</strong>${scheduled?'':`<span class="muted">${ready?'No heat needed now':p.confidence==='learned'?'Learned estimate':'Learning estimate'}</span>`}</div></div>`;
     }).join('');
   }
   sourceName(id) {
@@ -1208,8 +1206,6 @@ class ComfortSensePanel extends HTMLElement {
     if(preview)preview.innerHTML=this.planPreview();
     const morningStatus=this.shadowRoot.querySelector('[data-morning-status]');
     if(morningStatus)morningStatus.textContent=this.entry.live.morning||'';
-    const sourceNote=this.shadowRoot.querySelector('[data-morning-source-note]');
-    if(sourceNote)sourceNote.textContent=this.morningSourceNote();
     this.shadowRoot
       .querySelectorAll("[data-review],[data-discard]")
       .forEach((b) => (b.disabled = !this.dirty || !!this.saving));

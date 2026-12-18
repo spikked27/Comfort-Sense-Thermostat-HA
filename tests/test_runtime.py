@@ -33,6 +33,7 @@ class Store:
     async def async_save(self,data): self.data=data
     def async_delay_save(self,fn,delay): self.data=fn()
 storage.Store=Store
+fake("homeassistant.helpers.entity_registry")
 dt=fake("homeassistant.util.dt")
 dt.utcnow=lambda: datetime(2026,10,11,12,tzinfo=timezone.utc)
 dt.utc_from_timestamp=lambda t:datetime.fromtimestamp(t,timezone.utc)
@@ -58,6 +59,7 @@ class Services:
 
 class Hass:
     def __init__(self):
+        self.data={}
         self.states=SimpleNamespace(get=lambda e:self.values.get(e))
         self.values={}
         self.services=Services()
@@ -738,7 +740,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_alarm_and_native_schedule_share_priority_arbitration(self):
         deadline=self.now.timestamp()+1800
-        self.r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="a",morning_target=22)
+        self.r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="a",morning_target=24)
         self.set("sensor.alarm",datetime.fromtimestamp(deadline,timezone.utc).isoformat())
         self.set("schedule.day","on")
         binding={"id":"day","name":"Day","entity_id":"schedule.day","source":"a",
@@ -746,7 +748,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.r.config["schedules"]=[binding]
         self.hass.services.schedule_response={"schedule.day":{"sunday":[{"from":"00:00","to":"23:59"}]}}
         await self.r.change(mode="heat")
-        self.assertEqual(self.r.target_temperature,22)
+        self.assertEqual(self.r.target_temperature,24)
         binding["priority"]=20
         await self.r.change(mode="heat")
         self.assertEqual(self.r.target_temperature,23)

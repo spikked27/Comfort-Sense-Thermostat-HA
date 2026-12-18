@@ -113,6 +113,13 @@ def choose(plans):
     active=list(by_binding.values())
     priority=max(p["priority"] for p in active)
     active=[p for p in active if p["priority"]==priority]
+    # When both automatic sources need heat, meet the first pending deadline.
+    scheduler=[p for p in active if p["binding_id"].startswith("scheduler:")]
+    alarms=[p for p in active if p["binding_id"]=="morning_alarm"]
+    if scheduler and len(scheduler)+len(alarms)==len(active):
+        hold=next((p for p in alarms if p["phase"]=="active"),None)
+        pending=active if hold is None else [p for p in scheduler if p["target"]>hold["target"]]
+        return [min(pending,key=lambda p:(p["start"],-p["target"],p["binding_id"])) if pending else hold]
     if all(p["source"] not in ("Auto","Average") for p in active):
         chosen={}
         for plan in sorted(active,key=lambda p:(p["start"],p["binding_id"])):

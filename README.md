@@ -5,7 +5,7 @@
 <h1 align="center">Comfort Sense Thermostat</h1>
 
 <p align="center"><strong>Comfort in the rooms you use. Warmth when you need it.</strong><br />
-Room-aware heating for Home Assistant, with gradual occupancy changes and learning for slow heating systems.</p>
+Room-aware PID heating for Home Assistant, with occupancy-based room selection and learned Ready by preheating for schedules and phone alarms.</p>
 
 <p align="center">
   <a href="https://github.com/spikked27/Comfort-Sense-Thermostat-HA/actions/workflows/validate.yml"><img src="https://github.com/spikked27/Comfort-Sense-Thermostat-HA/actions/workflows/validate.yml/badge.svg" alt="Validation status" /></a>
@@ -24,8 +24,8 @@ Room-aware heating for Home Assistant, with gradual occupancy changes and learni
 ## What it does
 
 **Visual setup is built in.** Open **Comfort Sense** in the HA sidebar for a live
-thermostat overview, expandable room editors, searchable sensor pickers, phone
-alarms and native Schedule-helper connections. Open **Settings** for heating
+thermostat overview, expandable room editors, searchable sensor pickers and
+upcoming warm-up plans. Open **Settings** for heating
 inputs, preset temperatures and solar gain.
 [Console guide →](docs/CONSOLE.md)
 
@@ -51,8 +51,8 @@ You can also pin a room or use the whole-home average.
 | **Learning for slow heat** | Learns from ordinary heating, rather than forcing a rapid on/off autotune experiment. |
 | **Outdoor temperature** | Helps estimate heat loss and how early a room needs to start warming. |
 | **Optional solar gain** | Configure room light sensors and an hourly weather source in the sidebar GUI. Learn validated daylight heat contributions without speculative pre-dawn reductions. |
-| **Morning comfort** | Use weekly blocks or phone alarms as arrival times; learned models estimate warm-up lead. |
-| **Away, Sleep and Boost** | Use a lower away target, focus on a sleeping room, or apply a temporary boost. |
+| **Ready by heating** | Aim for your target by a Scheduler Comfort event, a native Schedule block, or a phone alarm. |
+| **Away, Sleep and Boost** | Use a lower away target, focus on a sleeping room, or run a timed Boost that keeps its end time when you save routine settings. |
 | **Try it alongside your thermostat** | Shadow mode calculates demand without commanding your heater. Thermal identification pauses without zone heat feedback. |
 
 Comfort Sense controls **one heating switch for one shared heating zone**. All rooms
@@ -101,7 +101,7 @@ tap readings for Home Assistant's More Info dialog. [Cards and previews →](doc
 | **Thermostat card** | Heat/Off, the temperature target, and Comfort, Away, Sleep, Boost and Vacation presets. |
 | **Temperature source** | Auto, Average, or a particular room. |
 | **Active room and Room occupancy** | Seeing which room Auto follows and its recent occupancy score. |
-| **Native Schedule helpers** | Editing weekly time blocks separately from equipment and room settings. |
+| **Schedules** | View the next warm-up, connect a native Schedule helper, or follow Comfort events from Scheduler. |
 | **Room and Average temperature sensors** | Readings, learning status and excluded sensors. |
 | **Heat demand and Control status** | Understanding heat requests and Shadow behavior. |
 
@@ -113,15 +113,14 @@ Relay limits are under **Settings → Heating → Protection & cycling** or the 
 
 Under **Settings → Heating → Other heat sources**, add an on/off entity or a power sensor for a shared furnace, fireplace or appliance. Choose the rooms it warms, or leave the room list clear to include all rooms. Comfort Sense observes the sources and learns their heat contribution during periods when the zone relay is off. A validated contribution can reduce baseline PID demand while its heat is present. An unavailable input provides no heat credit.
 
-For morning warm-up, create a **Schedule helper** using HA's weekly time-block
-editor, then connect it under **Comfort Sense → Configure → Scheduling**. Choose
-a room or Average, a target and whether to preheat. A weekday block from 07:00 to
-09:00 means *aim to be comfortable at 07:00 and maintain it until 09:00*. Lead times
-remain estimates; changing weather and heating capacity can affect the result.
+Open **Comfort Sense → Schedules** to see the next Ready by deadline and estimated
+heating start. If you use **Scheduler**, schedule the thermostat's **Comfort**
+preset in your existing Scheduler card. Comfort Sense reads those times directly.
+You can also connect a native Home Assistant **Schedule helper** or use an alarm
+from a selected phone. A lower target takes effect at its scheduled time. Warm-up
+estimates depend on the room model and available heating capacity.
 
-Morning comfort can also follow the earliest next alarm from selected phones, with optional person associations. Open **Configure → Scheduling → Morning comfort from phone alarms**. See **Ready by** and **Estimated heating start** on the device page.
-
-[Weekly schedules, phone alarms and preheating →](docs/SCHEDULING.md)
+[Scheduler, native schedules, and phone alarms](docs/SCHEDULING.md)
 
 [Presets, schedules, tuning choices and diagnostics explained →](docs/USER_GUIDE.md)
 
@@ -137,7 +136,7 @@ Morning comfort can also follow the earliest next alarm from selected phones, wi
 - [User guide](docs/USER_GUIDE.md) — controls, schedules, tuning and common questions.
 - [Migration](docs/MIGRATION.md) — replace Smart Thermostat and room templates.
 - [Control design](docs/CONTROL.md) — PID units, thermal models and learning quality gates.
-- [Weekly schedules](docs/SCHEDULING.md) — the native HA editor, bindings and preheating.
+- [Ready by heating](docs/SCHEDULING.md) covers Scheduler, native Schedule helpers and phone alarms.
 - [Verification](docs/TESTING.md) — control/runtime and real Home Assistant integration tests.
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security and privacy](SECURITY.md).
 

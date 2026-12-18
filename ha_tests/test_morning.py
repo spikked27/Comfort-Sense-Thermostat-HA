@@ -1,4 +1,7 @@
 """Real HA setup, alarm flow, units, visibility and shared-plan arbitration."""
+import sys
+from types import SimpleNamespace
+
 import pytest
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.helpers import entity_registry as er
@@ -24,6 +27,68 @@ async def setup(hass,freezer):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry,hass.data[DOMAIN][entry.entry_id]
+
+
+async def test_scheduler_comfort_is_ready_by_live_start_and_follows_edits(hass, freezer, monkeypatch):
+    _, runtime = await setup(hass, freezer)
+    climate = "climate.test_heat_thermostat"
+    schedule = {
+        "entity_id": "switch.scheduler_morning",
+        "enabled": True,
+        "name": "Morning schedule",
+        "next_entries": [1, 0],
+        "timestamps": ["2026-10-28T00:00:00-04:00", "2026-10-27T06:00:00-04:00"],
+        "timeslots": [{
+            "actions": [{"entity_id": climate, "service": "climate.set_preset_mode",
+                         "service_data": {"preset_mode": "sleep"}}],
+        }, {
+            "conditions": [{"entity_id": "input_boolean.home", "value": "on"}],
+            "condition_type": "or",
+            "actions": [{"entity_id": climate, "service": "climate.set_preset_mode",
+                         "service_data": {"preset_mode": "comfort"}}],
+        }],
+    }
+    hass.data["scheduler"] = {"coordinator": SimpleNamespace(async_get_schedules=lambda: [schedule])}
+    monkeypatch.setitem(sys.modules, "custom_components.scheduler.actions", SimpleNamespace(
+        validate_condition=lambda hass, condition: hass.states.is_state(
+            condition["entity_id"], condition["value"])))
+    hass.states.async_set(schedule["entity_id"], "on")
+    hass.states.async_set("input_boolean.home", "on")
+    runtime.config["morning_enabled"] = False
+    runtime.comfort_temperature = 20
+    await runtime.change(mode="heat", preset="sleep")
+    ready_by = "sensor.test_heat_ready_by"
+    assert hass.states.get(ready_by).state == "2026-10-27T10:00:00+00:00"
+    assert runtime.reason == "Schedule preheat"
+    assert runtime.target_temperature == 20
+    runtime.config["sleep_temperature"] = 22
+    await runtime.change()
+    assert runtime.target_temperature == 22
+    assert runtime.schedule_plans[0]["status"] == "starts_at_deadline"
+    assert hass.states.get(ready_by).state == "unknown"
+    runtime.config["sleep_temperature"] = 18
+
+    schedule["timestamps"][1] = "2026-10-27T07:16:00-04:00"
+    await runtime.change()
+    assert hass.states.get(ready_by).state == "2026-10-27T11:16:00+00:00"
+    assert runtime.schedule_plans[0]["name"] == "Morning schedule"
+
+    hass.states.async_set("input_boolean.home", "off")
+    await runtime.change()
+    assert not runtime.schedule_plans
+    hass.states.async_set("input_boolean.home", "on")
+    hass.states.async_set(schedule["entity_id"], "off")
+    await runtime.change()
+    assert not runtime.schedule_plans
+    hass.states.async_set(schedule["entity_id"], "triggered")
+    await runtime.change()
+    assert runtime.schedule_plans
+
+    freezer.move_to("2026-10-27 11:16:00+00:00")
+    hass.states.async_set("sensor.bed", "66", {"unit_of_measurement": "°F"})
+    await runtime.change(preset="comfort")
+    assert not runtime.schedule_plans
+    assert runtime.target_origin == "Comfort preset"
 
 
 async def test_defaults_hidden_manual_global_buffer_and_reveal_persists(hass,freezer):
@@ -61,7 +126,7 @@ async def test_morning_flow_fahrenheit_owner_preheat_and_hold(hass,freezer):
     await hass.async_block_till_done()
     runtime=hass.data[DOMAIN][entry.entry_id]
     assert runtime.config["morning_target"]==pytest.approx(20)
-    await runtime.change(mode="heat")
+    await runtime.change(mode="heat", preset="sleep")
     assert runtime.reason=="Schedule preheat"
     assert runtime.target_temperature==pytest.approx(20)
     assert hass.states.get("sensor.test_heat_ready_by").state=="2026-10-27T10:00:00+00:00"
@@ -73,7 +138,7 @@ async def test_morning_flow_fahrenheit_owner_preheat_and_hold(hass,freezer):
     assert runtime.target_temperature==pytest.approx(20)
     freezer.move_to("2026-10-27 11:00:30+00:00")
     await runtime.change(mode="heat")
-    assert runtime.target_temperature==21
+    assert runtime.target_temperature==runtime.config["sleep_temperature"]
 
 
 async def test_bad_alarm_input_shows_error_and_owner_away_excludes_phone(hass,freezer):

@@ -10,11 +10,11 @@ from homeassistant.util import dt as dt_util
 DOMAIN="comfort_sense"
 
 
-async def setup(hass):
+async def setup(hass, *, shadow=True):
     hass.states.async_set("switch.heat","off")
     hass.states.async_set("sensor.room","20",{"device_class":"temperature","unit_of_measurement":"°C"})
     hass.states.async_set("sensor.outside","7",{"device_class":"temperature","unit_of_measurement":"°C"})
-    entry=MockConfigEntry(domain=DOMAIN,version=4,data={"name":"Console thermostat","heater":"switch.heat",
+    entry=MockConfigEntry(domain=DOMAIN,version=4,data={"name":"Console thermostat","heater":"switch.heat","shadow":shadow,
         "outdoor_sensor":"sensor.outside","rooms":[{"id":"room","name":"Bedroom","temperature_sensors":["sensor.room"],"occupancy_sensors":[]}]})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -55,6 +55,41 @@ async def test_console_rejects_non_admin_reads_and_writes(hass,hass_ws_client,ha
         result=await ws.receive_json()
         assert not result["success"]
         assert result["error"]["code"]=="unauthorized"
+
+
+async def test_console_save_during_boost_preserves_live_heat_and_timer(hass, hass_ws_client):
+    commands = []
+
+    async def switch(call):
+        commands.append(call.service)
+        hass.states.async_set("switch.heat", "on" if call.service == "turn_on" else "off")
+
+    for service in ("turn_on", "turn_off"):
+        hass.services.async_register("switch", service, switch)
+    entry = await setup(hass, shadow=False)
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    runtime.relay.changed = dt_util.utcnow().timestamp() - runtime.relay.min_off
+    hass.states.async_set("sensor.room", "17", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    await runtime.change(mode="heat")
+    await runtime.select_preset("boost")
+    await hass.async_block_till_done()
+    assert hass.states.is_state("switch.heat", "on")
+    until, relay = runtime.boost_until, runtime.relay
+    commands.clear()
+
+    row = snapshot(hass)["entries"][0]
+    row["config"].update(alarm_window_end="10:00", max_preheat_minutes=180, boost_minutes=90)
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "comfort_sense/save", "entry_id": entry.entry_id,
+                        "revision": row["revision"], "unit": "°C", "config": row["config"]})
+    assert (await ws.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN][entry.entry_id] is runtime
+    assert runtime.relay is relay
+    assert runtime.preset == "boost" and runtime.boost_until == until
+    assert runtime.config["max_preheat_minutes"] == 180
+    assert hass.states.is_state("switch.heat", "on")
+    assert "turn_off" not in commands
 
 
 async def test_fahrenheit_save_survives_reload_and_conflicts_are_rejected(hass,hass_ws_client):
