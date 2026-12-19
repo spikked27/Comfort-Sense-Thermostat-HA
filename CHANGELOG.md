@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.7a2
+
+- Ready by skips likely Samsung Clock Sleep mode events exactly three seconds past the minute. For example, 06:00:03 is skipped and 06:00:00 still counts. This check only applies when the phone identifies Samsung Clock as the source.
+- Skipped events cannot start a morning hold or use up the day's wake-up. Other phones and schedules can still trigger preheating. The Ready by sensor shows the reason and local time in `ignored_alarms`.
+- Samsung does not label these events. A real Samsung Clock alarm at exactly three seconds past the minute would also be skipped. Android may keep a later alarm hidden until the earlier event passes. See the [scheduling guide](https://github.com/spikked27/Comfort-Sense-Thermostat-HA/blob/v0.9.7a2/docs/SCHEDULING.md#wake-up-window-and-samsung-sleep-mode).
+- Update through HACS with prereleases enabled, then restart Home Assistant. Existing alarm sensors and wake-up windows work without additional helpers.
+
 ## 0.9.7a1
 
 - Use existing Scheduler Comfort actions as Ready by deadlines. Comfort Sense reads upcoming times and conditions from Scheduler, so edits take effect automatically. Native Home Assistant Schedule helpers and phone alarms still provide deadlines.

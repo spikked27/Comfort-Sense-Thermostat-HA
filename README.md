@@ -120,6 +120,11 @@ You can also connect a native Home Assistant **Schedule helper** or use an alarm
 from a selected phone. A lower target takes effect at its scheduled time. Warm-up
 estimates depend on the room model and available heating capacity.
 
+**Samsung Clock** can report Sleep mode as a wake-up alarm. Comfort Sense skips
+likely Sleep mode events exactly three seconds past the minute. The **Ready by**
+sensor lists skipped events under `ignored_alarms`.
+[How the Samsung filter works](docs/SCHEDULING.md#wake-up-window-and-samsung-sleep-mode)
+
 [Scheduler, native schedules, and phone alarms](docs/SCHEDULING.md)
 
 [Presets, schedules, tuning choices and diagnostics explained →](docs/USER_GUIDE.md)

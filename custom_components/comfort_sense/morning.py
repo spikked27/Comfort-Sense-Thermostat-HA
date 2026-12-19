@@ -5,6 +5,15 @@ import math
 from .scheduling import Window
 
 
+SAMSUNG_CLOCK = "com.sec.android.app.clockpackage"
+SAMSUNG_SLEEP_REASON = "Likely Samsung Sleep mode event (:03)"
+
+
+def _samsung_sleep_event(stamp, package):
+    """Samsung Clock reports some Sleep mode boundaries exactly 3s past the minute."""
+    return package == SAMSUNG_CLOCK and stamp % 60 == 3
+
+
 def alarm_timestamp(value):
     """Accept timezone-aware ISO timestamps, never local/ambiguous wall times."""
     try:
@@ -36,6 +45,8 @@ class MorningAlarms:
                 start=float(event["start"])
                 if math.isfinite(start) and now-14400<start<=now+86400:
                     self.events[eid]={"start":start}
+                    if "package" in event:
+                        self.events[eid]["package"]=event["package"]
             except (ValueError,TypeError,KeyError):
                 continue
 
@@ -64,27 +75,37 @@ class MorningAlarms:
                 person=states.get(owner)
                 if not person or person.state!="home":
                     continue
+            state=states.get(eid)
+            package=getattr(state,"attributes",{}).get("Package")
             old=self.events.get(eid)
             start=old["start"] if old else None
-            # Re-check restored events too: old bedtime holds must not survive this fix.
-            if start is not None and not in_alarm_window(start,zone,start_time,end_time):
+            # Older saved events lack a package. Recheck before latching a hold
+            # or consuming the day's wake-up, even if the phone has advanced.
+            if start is not None and (
+                not in_alarm_window(start,zone,start_time,end_time)
+                or _samsung_sleep_event(start,old.get("package",package))
+            ):
                 start=None
             if start is not None and now>=start:
                 day=datetime.fromtimestamp(start,zone).date().isoformat()
                 if now<start+duration:
-                    candidates[eid]={"start":start}
+                    candidates[eid]=old
                     continue
                 self.completed_days.add(day)
-            state=states.get(eid)
             stamp=alarm_timestamp(state.state) if state else None
             if stamp is None or not now-duration<stamp<=now+86400:
                 continue
+            reason=None
             if not in_alarm_window(stamp,zone,start_time,end_time):
-                self.ignored[eid]={"reason":"Outside wake-up window","local_time":datetime.fromtimestamp(stamp,zone).isoformat()}
+                reason="Outside wake-up window"
+            elif _samsung_sleep_event(stamp,package):
+                reason=SAMSUNG_SLEEP_REASON
+            if reason:
+                self.ignored[eid]={"reason":reason,"local_time":datetime.fromtimestamp(stamp,zone).isoformat()}
                 continue
             day=datetime.fromtimestamp(stamp,zone).date().isoformat()
             if day not in self.completed_days:
-                candidates[eid]={"start":stamp}
+                candidates[eid]={"start":stamp,"package":package}
         candidates={e:v for e,v in candidates.items()
                     if datetime.fromtimestamp(v["start"],zone).date().isoformat() not in self.completed_days}
         self.events=candidates
@@ -92,8 +113,11 @@ class MorningAlarms:
         fired=[(e,v) for e,v in candidates.items() if v["start"]<=now]
         available=fired or list(candidates.items())
         if not available:
-            self.status=(f"No wake-up alarm in {start_time}–{end_time}" if self.ignored else
-                         "Waiting for a valid alarm from someone home")
+            if any(item["reason"]==SAMSUNG_SLEEP_REASON for item in self.ignored.values()):
+                self.status="Skipped likely Samsung Sleep mode event (:03)"
+            else:
+                self.status=(f"No wake-up alarm in {start_time}–{end_time}" if self.ignored else
+                             "Waiting for a valid alarm from someone home")
             return None
         eid,event=min(available,key=lambda item:(item[1]["start"],item[0]))
         start=event["start"]

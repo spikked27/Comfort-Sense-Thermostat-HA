@@ -219,6 +219,34 @@ async def test_wake_window_options_validate_and_persist(hass,freezer):
     assert entry.options["alarm_window_end"]=="10:00:00"
 
 
+async def test_samsung_sleep_end_clears_preheat_and_allows_real_alarm(hass,freezer):
+    _,runtime=await setup(hass,freezer)
+    attrs={"device_class":"timestamp","Package":"com.sec.android.app.clockpackage"}
+    runtime.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_target=20)
+    await runtime.change(mode="heat",preset="sleep")
+    assert runtime.preheat_latches
+    hass.states.async_set("sensor.alarm","2026-10-27T10:00:03+00:00",attrs)
+    await runtime.change()
+    await hass.async_block_till_done()
+    assert not runtime.schedule_plans
+    assert not runtime.morning_plan
+    assert not runtime.preheat_latches
+    assert runtime.target_temperature==runtime.config["sleep_temperature"]
+    ready=hass.states.get("sensor.test_heat_ready_by")
+    assert ready.state=="unknown"
+    ignored=ready.attributes["ignored_alarms"]["sensor.alarm"]
+    assert "Samsung Sleep mode" in ignored["reason"]
+    assert ignored["local_time"]=="2026-10-27T06:00:03-04:00"
+    freezer.move_to("2026-10-27 10:00:04+00:00")
+    hass.states.async_set("sensor.alarm","2026-10-27T10:30:00+00:00",attrs)
+    await runtime.change()
+    await hass.async_block_till_done()
+    ready=hass.states.get("sensor.test_heat_ready_by")
+    assert ready.state=="2026-10-27T10:30:00+00:00"
+    assert not ready.attributes["ignored_alarms"]
+    assert runtime.reason=="Schedule preheat"
+
+
 async def test_bedtime_from_samsung_clock_is_rejected_in_ha_local_time(hass,freezer):
     entry,runtime=await setup(hass,freezer)
     hass.states.async_set("sensor.alarm","2026-10-27T23:30:03-04:00",{"device_class":"timestamp","Package":"com.sec.android.app.clockpackage"})

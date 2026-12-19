@@ -224,28 +224,35 @@ fields are simply removed. You do not need to delete or recreate the integration
 The [official Schedule helper documentation](https://www.home-assistant.io/integrations/schedule/)
 explains its weekly editor, Additional data and native actions.
 
-## Wake-up window and Samsung bedtime events
+## Wake-up window and Samsung Sleep mode
 
-Samsung Clock can report both a bedtime/Sleep mode event and the morning alarm
-under `com.sec.android.app.clockpackage`. An app allow list cannot separate them.
-Comfort Sense therefore accepts alarm deadlines only from **03:00 through before
-12:00** by default, in HA's configured timezone. An 11:30 PM bedtime event is
-ignored. This also applies on upgrade and to persisted alarm events from before
-the filter existed, preventing an old bedtime event from retaining a comfort hold.
+By default, Comfort Sense accepts phone alarms from **03:00 up to 12:00**
+in Home Assistant's time zone. That excludes a bedtime event at 11:30 PM.
+
+Samsung Clock can also report the **end** of Sleep mode inside the wake-up
+window. Comfort Sense skips events exactly three seconds past the minute
+(for example, 06:00:03) when the sensor's `Package` is
+`com.sec.android.app.clockpackage`. A 06:00:00 alarm still counts. No extra
+helper is needed. Other apps, sensors without a package and weekly schedules
+are unaffected by this check.
+
+This pattern is a heuristic. A real Samsung alarm at exactly three seconds
+past the minute would also be skipped. Look under **Ready by → Attributes →
+ignored_alarms** for the reason and local time. A skipped event does not
+start a hold or prevent a later wake-up alarm from taking effect that day.
 
 Change the range under **Configure → Scheduling → Wake-up alarm time window
 (advanced)**. Start is inclusive and end is exclusive. Overnight ranges are
-supported for other work patterns; start and end must differ. Both phones use the
+supported for other work patterns. Start and end must differ. All phones use the
 same window. Ordinary morning setup remains unchanged.
 
-This filters the alarm deadline, not permitted heating hours: a valid 06:00 wake
-alarm may still start heating before 03:00 if its learned model needs that lead.
+The window applies to the alarm time. A valid 06:00 wake alarm can still start
+heating before 03:00 if its learned model needs that lead.
 A valid alarm's hold can continue after noon. Weekly Schedule helpers are not
 filtered, so they can provide a fallback regardless of the phone's reported alarm.
-Ignored alarms and their local times appear in Control status and Ready by
-attributes, with a waiting status rather than a bedtime preheat plan.
+The **Control status** sensor also lists ignored alarms and their local times.
 
-Android exposes only the next scheduled alarm. While the bedtime event is next,
+Android exposes only the next scheduled alarm. While a Sleep mode event is next,
 the later wake alarm may not be visible. The filter cannot recover that hidden
 time or guarantee that the phone will publish it before the required preheat
 start. Once the phone advances to the actual morning alarm, Comfort Sense plans
