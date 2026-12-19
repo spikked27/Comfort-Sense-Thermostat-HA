@@ -79,6 +79,57 @@ class AlarmTests(unittest.TestCase):
         self.assertEqual(morning.alarm_timestamp("2026-10-27T06:00:00-04:00"),
                          morning.alarm_timestamp("2026-10-27T10:00:00Z"))
 
+    def test_samsung_sleep_boundary_does_not_block_another_phone_or_later_alarm(self):
+        phone=self.states["sensor.matt"]
+        phone.attributes={"Package":"com.sec.android.app.clockpackage"}
+        phone.state="2026-10-27T06:00:03Z"
+        self.assertEqual(self.plan().entity_id,"sensor.wife")
+        self.assertEqual(self.alarms.ignored["sensor.matt"]["reason"],morning.SAMSUNG_SLEEP_REASON)
+        self.states["sensor.wife"].state="unavailable"
+        self.assertIsNone(self.plan(3604))
+        self.assertIn("Samsung",self.alarms.status)
+        self.assertFalse(self.alarms.events)
+        phone.state="2026-10-27T06:30:00Z"
+        self.assertEqual(self.plan(3605).start,self.now+5400)
+        self.assertFalse(self.alarms.ignored)
+        self.assertEqual(self.plan(5400).end,self.now+9000)
+
+    def test_only_exact_three_seconds_from_samsung_clock_are_filtered(self):
+        self.states["sensor.wife"].state="unknown"
+        phone=self.states["sensor.matt"]
+        for package,seconds in ((morning.SAMSUNG_CLOCK,"00"),(morning.SAMSUNG_CLOCK,"02"),
+                                (morning.SAMSUNG_CLOCK,"03.001"),(morning.SAMSUNG_CLOCK,"04"),
+                                ("com.google.android.deskclock","03"),(None,"03")):
+            with self.subTest(package=package,seconds=seconds):
+                phone.attributes={"Package":package} if package else {}
+                phone.state=f"2026-10-27T05:50:{seconds}Z"
+                self.assertIsNotNone(self.plan())
+        phone.state="2026-10-27T05:50:03.000Z"
+        phone.attributes={"Package":morning.SAMSUNG_CLOCK}
+        self.assertIsNone(self.plan())
+
+    def test_restored_samsung_event_never_claims_a_hold_or_completes_the_day(self):
+        self.states["sensor.wife"].state="unavailable"
+        phone=self.states["sensor.matt"]
+        phone.attributes={"Package":morning.SAMSUNG_CLOCK}
+        phone.state="2026-10-27T07:30:00Z"
+        for offset in (3604,7204):
+            self.alarms.restore({"events":{"sensor.matt":{"start":self.now+3603}}},self.now+offset)
+            self.assertEqual(self.plan(offset).start,self.now+9000)
+            self.assertFalse(self.alarms.completed_days)
+
+    def test_valid_fired_alarm_keeps_original_package_when_phone_advances(self):
+        phone=self.states["sensor.matt"]
+        phone.state="2026-10-27T06:00:03Z"
+        phone.attributes={"Package":"com.google.android.deskclock"}
+        self.plan()
+        saved=self.alarms.saved()
+        self.alarms=morning.MorningAlarms()
+        self.alarms.restore(saved,self.now+3604)
+        phone.state="2026-10-27T07:00:03Z"
+        phone.attributes={"Package":morning.SAMSUNG_CLOCK}
+        self.assertEqual(self.plan(3604).start,self.now+3603)
+
     def test_samsung_bedtime_is_ignored_and_does_not_hide_other_phone(self):
         zone=ZoneInfo("America/New_York")
         self.now=morning.alarm_timestamp("2026-10-28T16:30:00-04:00")
