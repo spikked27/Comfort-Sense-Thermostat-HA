@@ -103,6 +103,8 @@ class Runtime:
         self.morning=MorningAlarms()
         self.arrivals=ArrivalLearning()
         self.preheat_latches={}
+        # Startup readiness is local to this load. Never persist or restore it.
+        self.preheat_ready = set()
         self.listeners, self.unsubs = [], []
         self.unsub_inputs = None
         self.lock = asyncio.Lock()
@@ -572,6 +574,27 @@ class Runtime:
     def minimum_occupancy_score(self):
         return self.config["minimum_occupancy_minutes"]/self.occupancy_window_minutes
 
+    def observe_preheat_inputs(self):
+        """Require one complete snapshot before a source can start early heating."""
+        if "Average" in self.preheat_ready or (self.config["outdoor_sensor"] and self.outdoor is None):
+            return
+        complete = {room["id"] for room in self.rooms
+                    if not self.room_data[room["id"]]["excluded_sensors"]}
+        self.preheat_ready.update(complete)
+        # Auto may fall back to Average. Both need all rooms in the same tick.
+        if len(complete) == len(self.rooms):
+            self.preheat_ready.update(("Auto", "Average"))
+
+    def pending_preheat_inputs(self, source):
+        if source in self.preheat_ready:
+            return []
+        waiting = [room["name"] for room in self.rooms
+                   if (source in ("Average", "Auto") or source == room["id"])
+                   and self.room_data[room["id"]]["excluded_sensors"]]
+        if self.config["outdoor_sensor"] and self.outdoor is None:
+            waiting.append("Outdoor temperature")
+        return waiting
+
     def plan_schedules(self,now,valid,scores,away,current_target):
         preset = self.selected_preset(now)
         if preset == "vacation":
@@ -627,9 +650,12 @@ class Runtime:
                 for window in candidates:
                     if window.start>now+self.config["max_preheat_minutes"]*60 and window is not upcoming:
                         continue
+                    can_preheat=window.preheat and window.target>=current_target
+                    waiting = self.pending_preheat_inputs(window.source) if can_preheat and now < window.start else []
                     selection=weights(scores,valid,selected=window.source,previous=self.auto_room,
                         margin=self.config["occupancy_margin"]/100,previous_members=self.auto_members,minimum=self.minimum_occupancy_score)
-                    temperature=sum(self.room_data[rid]["temperature"]*weight for rid,weight in selection.items()) if selection else None
+                    # Never feed a partial startup average into the fallback or latch.
+                    temperature=sum(self.room_data[rid]["temperature"]*weight for rid,weight in selection.items()) if selection and not waiting else None
                     model=self.model(next(iter(selection)),now) if window.source=="Auto" and len(selection)==1 and bool(occupied_candidates) else self.model(window.source,now) if window.source not in ("Auto","Average") else (
                         self.model(AVERAGE,now) if len(valid)==len(self.rooms) and (window.source=="Average" or not occupied_candidates) else None)
                     if window.source=="Auto" and len(selection)>1 and bool(occupied_candidates):
@@ -646,7 +672,6 @@ class Runtime:
                     if prediction["confidence"]=="learned" and prediction["heat_needed"]:
                         prediction["lead_seconds"]=max(0,min(self.config["max_preheat_minutes"]*60,
                             prediction["lead_seconds"]+self.arrivals.corrections.get(window.source,0)))
-                    can_preheat=window.preheat and window.target>=current_target
                     prediction["estimated_start"]=(window.start-prediction["lead_seconds"]
                         if can_preheat and prediction["heat_needed"] else None)
                     in_block=window.start<=now<window.end
@@ -661,7 +686,8 @@ class Runtime:
                         "binding_id":window.binding_id,"entity_id":window.entity_id,"name":window.name,
                         "source_name":next((r["name"] for r in self.rooms if r["id"]==window.source),window.source),
                         "current_temperature":temperature,"preheat_enabled":can_preheat,
-                        "status":"unavailable" if temperature is None else "comfort" if in_block else
+                        "waiting_for":waiting,
+                        "status":"waiting_for_sensors" if waiting else "unavailable" if temperature is None else "comfort" if in_block else
                                  "starts_at_deadline" if not can_preheat else "preheating" if preheating else
                                  "at_target" if not prediction["heat_needed"] else "scheduled",
                         "source":window.source,"target":window.target,"start":window.start,"end":window.end,
@@ -762,6 +788,7 @@ class Runtime:
                     "occupancy_unavailable": [e for e,s in zip(room["occupancy_sensors"],states) if not s or s.state not in ("on", "off")]}
                 if temperature is not None:
                     valid.append(rid)
+            self.observe_preheat_inputs()
             occupied_candidates=occupancy_candidates(scores,valid,self.minimum_occupancy_score)
             for rid,row in self.room_data.items():
                 row["occupancy_eligible"]=rid in occupied_candidates

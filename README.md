@@ -121,6 +121,10 @@ You can also connect a native Home Assistant **Schedule helper** or use an alarm
 from a selected phone. A lower target takes effect at its scheduled time. Warm-up
 estimates depend on the room model and available heating capacity.
 
+After a restart, [Ready by waits for the temperature sensors](docs/SCHEDULING.md#when-sensors-reconnect)
+before planning an early start. The Schedules page lists missing readings.
+The thermostat continues normal heating and room protection with valid inputs.
+
 **Samsung Clock** can report Sleep mode as a wake-up alarm. Comfort Sense skips
 likely Sleep mode events exactly three seconds past the minute. The **Ready by**
 sensor lists skipped events under `ignored_alarms`.

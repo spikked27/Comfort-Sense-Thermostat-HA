@@ -91,6 +91,51 @@ async def test_scheduler_comfort_is_ready_by_live_start_and_follows_edits(hass, 
     assert runtime.target_origin == "Comfort preset"
 
 
+async def test_scheduler_waits_for_complete_average_after_reload(hass, freezer):
+    freezer.move_to("2026-10-27 09:30:00+00:00")
+    await hass.config.async_set_time_zone("UTC")
+    hass.states.async_set("switch.heat", "off")
+    hass.states.async_set("sensor.bed", "18.5", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.study", "19", {"unit_of_measurement": "°C"})
+    study = {**room(), "name": "Study", "id": "study", "temperature_sensors": ["sensor.study"]}
+    entry = MockConfigEntry(domain=DOMAIN, version=4, data={
+        "name": "Test heat", "heater": "switch.heat", "rooms": [room(), study],
+        "sleep_room": "bed", "sleep_temperature": 18, "comfort_temperature": 20,
+        "morning_source": "Average", "shadow": True,
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await hass.data[DOMAIN][entry.entry_id].change(mode="heat", preset="sleep")
+    schedule = {
+        "entity_id": "switch.scheduler_morning", "enabled": True, "next_entries": [0],
+        "timestamps": ["2026-10-27T10:00:00+00:00"],
+        "timeslots": [{"actions": [{"entity_id": "climate.test_heat_thermostat",
+                                    "service": "climate.set_preset_mode",
+                                    "service_data": {"preset_mode": "comfort"}}]}],
+    }
+    hass.data["scheduler"] = {"coordinator": SimpleNamespace(async_get_schedules=lambda: [schedule])}
+    hass.states.async_set(schedule["entity_id"], "on")
+    hass.states.async_set("sensor.study", "unavailable")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    ready = hass.states.get("sensor.test_heat_ready_by")
+    assert ready.state == "2026-10-27T10:00:00+00:00"
+    assert ready.attributes["plan"]["waiting_for"] == ["Study"]
+    assert hass.states.get("sensor.test_heat_estimated_heating_start").state == "unknown"
+    assert runtime.target_temperature == 18
+    assert not runtime.preheat_latches
+    freezer.move_to("2026-10-27 09:30:06+00:00")
+    hass.states.async_set("sensor.study", "19", {"unit_of_measurement": "°C"})
+    await hass.async_block_till_done()
+    assert runtime.reason == "Schedule preheat"
+    assert runtime.target_temperature == 20
+    assert runtime.preheat_latches
+    assert hass.states.get("sensor.test_heat_estimated_heating_start").state != "unknown"
+
+
 async def test_defaults_hidden_manual_global_buffer_and_reveal_persists(hass,freezer):
     entry,runtime=await setup(hass,freezer)
     assert runtime.rooms[0]["tuning_mode"]==runtime.config["average_tuning_mode"]=="auto"

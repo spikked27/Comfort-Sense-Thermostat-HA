@@ -70,6 +70,14 @@ test('alarm indication follows selected rooms and does not depend on fixed senso
   assert.equal(card._alarmContext(state,(start-1800)*1000),null);
   assert.equal(card._alarmContext(undefined,(start-1800)*1000),null);
 });
+test('startup shows missing temperatures without claiming alarm heat or a start time',()=>{
+  const {card,state,plan,start}=alarmFixture();
+  Object.assign(plan,{target:20,active:false,status:'waiting_for_sensors',source:'Average',
+    waiting_for:['Study','Outdoor temperature'],estimated_start:null,reachable:false});
+  const preview=card._morningPreview(state,(start-1800)*1000);
+  assert.match(preview.detail,/Waiting for Study, Outdoor temperature$/);
+  assert.equal(card._alarmContext(state,(start-1800)*1000),null);
+});
 test('invalid alarm deadlines fail closed',()=>{
   for(const value of [null,undefined,'unknown','bad',Infinity]){
     const {card,state,plan,start}=alarmFixture();

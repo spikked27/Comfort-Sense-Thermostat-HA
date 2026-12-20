@@ -187,6 +187,7 @@
       else if(a.preset_mode==='manual'||a.manual_hold_until&&(typeof a.manual_hold_until==='number'?a.manual_hold_until*1000:Date.parse(a.manual_hold_until))>now)status='manual_hold';
       else if(['away','boost'].includes(a.preset_mode))status=a.preset_mode;
       const active=this._alarmContext(state,now);
+      if(status==='waiting_for_sensors')return {title:'Alarm · '+when,detail:goal+' · Waiting for '+(plan.waiting_for?.join(', ')||'temperature sensors'),status};
       if(pauses[status])return {title:'Alarm · '+when,detail:goal+' · '+pauses[status],status};
       if(active)return {title:active.label,detail:goal+' · '+active.detail,status:'active'};
       if(plan.active===true)return {title:'Alarm · '+when,detail:goal+' · Another schedule has priority',status:'overridden'};

@@ -703,6 +703,105 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.r.change(source="Auto")
         self.assertEqual(self.r.occupancy["a"].score,previous)
 
+    def morning_block(self, source="Average"):
+        self.r.config["schedules"]=[{"id":"morning","name":"Morning","entity_id":"",
+            "weekly":{"sunday":[{"from":"15:00","to":"16:00"}]},"source":source,"target":20,
+            "data_temperature_unit":"°C","priority":0,"preheat":True}]
+
+    async def test_restart_rejects_partial_average_then_replans_from_learned_model(self):
+        self.morning_block()
+        self.r.config.update(sleep_room="a",sleep_temperature=18,shadow=False)
+        self.r.store.data={"mode":"heat","preset":"sleep","control_signature":self.r.control_signature()}
+        self.r.models[runtime.AVERAGE]=runtime.ThermalModel(3,.04,0,600,.1,.9,self.now.timestamp(),800)
+        self.set("sensor.a","18.5","°C")
+        self.set("sensor.b","unavailable")
+        await self.r.start()
+        for value,age,restored in (("unknown",0,False),("19",0,True),("19",12000,False)):
+            self.assertEqual(self.r.target_temperature,18)
+            self.assertEqual(self.r.active_source,"A")
+            self.assertFalse(self.r.preheat_latches)
+            self.assertFalse(self.r.schedule_plans[0]["active"])
+            self.assertIsNone(self.r.schedule_plans[0]["estimated_start"])
+            self.assertEqual(self.r.schedule_plans[0]["waiting_for"],["B"])
+            self.advance(5)
+            self.set("sensor.b",value,"°C",age)
+            self.hass.values["sensor.b"].attributes["restored"]=restored
+            await self.r.tick()
+        self.assertFalse(self.r.preheat_latches)
+        self.set("sensor.b","19","°C")
+        self.advance(5);await self.r.tick()
+        plan=self.r.schedule_plans[0]
+        self.assertEqual(plan["confidence"],"learned")
+        self.assertGreater(plan["estimated_start"],self.now.timestamp())
+        self.assertFalse(self.r.preheat_latches)
+        self.assertEqual(self.r.target_temperature,18)
+        self.assertFalse(any(call[1]=="turn_on" for call in self.hass.services.calls))
+        await self.r.stop()
+
+    async def test_waiting_for_average_keeps_cold_protection_and_relay_interlocks(self):
+        self.entry.data["rooms"].append(room("c"))
+        self.r=runtime.Runtime(self.hass,self.entry)
+        self.morning_block()
+        self.r.config.update(sleep_room="a",sleep_temperature=18,room_buffer=2,shadow=False)
+        self.r.store.data={"mode":"heat","preset":"sleep","control_signature":self.r.control_signature()}
+        self.set("sensor.a","18.2","°C")
+        self.set("sensor.b","12","°C")
+        await self.r.start()
+        self.assertEqual(self.r.target_temperature,18)
+        self.assertEqual(self.r.guard_data["b"]["lower"],16)
+        self.assertEqual(self.r.reason,"Cold room protection: B")
+        self.assertGreater(self.r.duty,0)
+        self.assertFalse(self.r.proposed)
+        self.advance(self.r.relay.min_off);await self.r.tick()
+        self.assertTrue(self.r.proposed)
+        self.assertEqual(self.hass.services.calls[-1][1],"turn_on")
+        self.assertFalse(self.r.preheat_latches)
+        self.set("sensor.a","20.5","°C")
+        self.advance(5);await self.r.tick()
+        self.assertEqual(self.r.reason,"Warm room protection: A")
+        self.assertFalse(self.r.proposed)
+        await self.r.stop()
+
+    async def test_alarm_auto_waits_for_all_inputs_then_starts_if_due(self):
+        self.r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="Auto",
+                             morning_target=21,sleep_temperature=18,sleep_room="a",shadow=False)
+        self.set("sensor.alarm","2026-10-11T12:30:00+00:00")
+        self.r.rooms[1]["temperature_sensors"].append("sensor.extra")
+        self.set("sensor.outdoor","unknown")
+        self.set("sensor.b","18","°C")
+        await self.r.change(mode="heat",preset="sleep")
+        self.assertEqual(self.r.morning_plan["status"],"waiting_for_sensors")
+        self.assertEqual(self.r.morning_plan["waiting_for"],["B","Outdoor temperature"])
+        self.set("sensor.extra","18","°C")
+        self.advance(30);await self.r.tick()
+        self.assertEqual(self.r.morning_plan["waiting_for"],["Outdoor temperature"])
+        self.assertFalse(self.r.preheat_latches)
+        self.set("sensor.outdoor","5","°C")
+        self.advance(5);await self.r.tick()
+        self.assertEqual(self.r.reason,"Schedule preheat")
+        self.assertEqual(self.r.morning_plan["confidence"],"fallback")
+        self.assertTrue(self.r.preheat_latches)
+        self.set("sensor.b","unknown")
+        self.advance(5);await self.r.tick()
+        self.assertEqual(self.r.reason,"Schedule preheat")
+
+    async def test_startup_wait_does_not_block_scheduled_block_or_unrelated_room(self):
+        self.set("sensor.a","18","°C");self.set("sensor.b","unknown")
+        self.r.config.update(sleep_temperature=18,outdoor_sensor="")
+        self.morning_block()
+        await self.r.change(mode="heat",preset="sleep")
+        self.assertFalse(self.r.preheat_latches)
+        self.advance(3*3600)
+        self.set("sensor.a","18","°C")
+        await self.r.tick()
+        self.assertEqual(self.r.reason,"Scheduled comfort")
+        self.assertEqual(self.r.target_temperature,20)
+        self.morning_block("a")
+        self.r.config["schedules"][0]["weekly"]["sunday"][0].update({"from":"15:30"})
+        self.advance(5);await self.r.tick()
+        self.assertEqual(self.r.reason,"Schedule preheat")
+        self.assertEqual(self.r.active_source,"A")
+
     async def test_alarm_preheat_latches_target_and_expires_without_changing_comfort(self):
         deadline=self.now.timestamp()+1800
         self.r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="a",

@@ -1060,9 +1060,11 @@ class ComfortSensePanel extends HTMLElement {
       const state=p.binding_id==='morning_alarm'&&morning?morning:p;
       const ready=state.heat_needed===false;
       const start=state.estimated_start;
-      const detail=paused[state.status]||(ready?'At target now':Number.isFinite(start)?`Heating starts ≈ ${time(start)}`:'Start estimate pending');
+      const waiting=state.status==='waiting_for_sensors';
+      const detail=waiting?'Waiting for '+(state.waiting_for?.join(', ')||'temperature sensors'):
+        paused[state.status]||(ready?'At target now':Number.isFinite(start)?`Heating starts ≈ ${time(start)}`:'Start estimate pending');
       const scheduled=state.status==='starts_at_deadline';
-      return `<div class="plan row between"><div><strong>${escapeHTML(p.name)}</strong><span class="muted">${escapeHTML(this.sourceName(p.source))} · ${this.temp(this.data.unit==='°F'?p.target*1.8+32:p.target)}${this.data.unit}</span><p class="state-note">${escapeHTML(detail)}</p></div><div class="right"><span class="label">${scheduled?'Starts at':'Ready by'}</span><strong>${time(p.start)}</strong>${scheduled?'':`<span class="muted">${ready?'No heat needed now':p.confidence==='learned'?'Learned estimate':'Learning estimate'}</span>`}</div></div>`;
+      return `<div class="plan row between"><div><strong>${escapeHTML(p.name)}</strong><span class="muted">${escapeHTML(this.sourceName(p.source))} · ${this.temp(this.data.unit==='°F'?p.target*1.8+32:p.target)}${this.data.unit}</span><p class="state-note">${escapeHTML(detail)}</p></div><div class="right"><span class="label">${scheduled?'Starts at':'Ready by'}</span><strong>${time(p.start)}</strong>${scheduled||waiting?'':`<span class="muted">${ready?'No heat needed now':p.confidence==='learned'?'Learned estimate':'Learning estimate'}</span>`}</div></div>`;
     }).join('');
   }
   sourceName(id) {
