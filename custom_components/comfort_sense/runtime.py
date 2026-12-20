@@ -35,7 +35,7 @@ LIVE_OPTIONS = frozenset({
     "alarm_sensors", "alarm_owners", "alarm_window_start", "alarm_window_end",
     "max_preheat_minutes", "fallback_heat_rate", "home_sensor", "away_delay_minutes",
     "comfort_temperature", "away_temperature", "sleep_temperature", "boost_temperature",
-    "sleep_room", "boost_minutes", "manual_hold_minutes", "room_buffer", "max_temperature",
+    "sleep_room", "guest_room", "guest_mode", "boost_minutes", "manual_hold_minutes", "room_buffer", "max_temperature",
     "sensor_timeout_minutes", "reaction_time", "minimum_occupancy_minutes", "occupancy_margin",
     "average_tuning_mode", "average_kp", "average_ki", "average_kd",
 })
@@ -72,6 +72,7 @@ class Runtime:
         self.group_pid = PID()
         self.group_members = ()
         self.group_data = {}
+        self.guest_active = False
         self.guards = {r["id"]:RoomGuard() for r in self.rooms}
         self.cold_pids = {r["id"]:PID(*(r[k] for k in ("kp","ki","kd"))) for r in self.rooms}
         self.guard_data = {}
@@ -769,7 +770,8 @@ class Runtime:
                 previous_members=self.auto_members,minimum=self.minimum_occupancy_score)
             self.auto_members = tuple(sorted(auto_selection))
             self.auto_room = next(iter(auto_selection)) if len(auto_selection)==1 else None
-            if preset == "sleep" and self.config["sleep_room"] and not away:
+            sleeping = preset == "sleep" and bool(self.config["sleep_room"]) and not away
+            if sleeping:
                 source = self.config["sleep_room"]
             scheduled=self.plan_schedules(now,valid,scores,away,target)
             self.target_origin=("Manual hold" if self.manual_active(now) else f"{preset.title()} hold" if self.preset_hold
@@ -795,6 +797,13 @@ class Runtime:
                                margin=self.config["occupancy_margin"]/100,previous_members=self.auto_members,minimum=self.minimum_occupancy_score)
             if scheduled and all(p["source"] not in ("Auto","Average") for p in scheduled):
                 selected = {rid: 1/len(scheduled_rooms) for rid in scheduled_rooms}
+            # Sleep follows the configured bedrooms even when everyone is still.
+            # Keep the normal schedule source during Ready by, including preheat.
+            self.guest_active = False
+            if sleeping and self.config["guest_mode"] and not scheduled:
+                bedrooms = [rid for rid in (source, self.config["guest_room"]) if rid in valid]
+                selected = {rid: 1 / len(bedrooms) for rid in bedrooms}
+                self.guest_active = self.mode == "heat" and self.config["guest_room"] in selected
             average_control = not scheduled_rooms and (average_preset or source == "Average" or
                               source == "Auto" and not occupied_candidates)
             group_control = not average_control and not scheduled_rooms and len(selected)>1

@@ -38,6 +38,8 @@ const assert = require("node:assert/strict");
     boost_minutes: 60,
     manual_hold_minutes: 60,
     sleep_room: "bedroom",
+    guest_room: "",
+    guest_mode: false,
     away_delay_minutes: 20,
     sensor_timeout_minutes: 180,
     min_on_seconds: 300,
@@ -411,6 +413,17 @@ const assert = require("node:assert/strict");
   assert.equal(saved.config.rooms[0].id, "bedroom");
   assert.equal(saved.config.rooms[0].temperature_sensors.includes("sensor.new_room"), true);
   await openPage("Presets");
+  await openFold("guest-mode");
+  const guestRoom = page.locator('[data-field="guest_room"]');
+  assert.equal(await guestRoom.locator('option[value="bedroom"]').count(), 0);
+  await guestRoom.selectOption("living");
+  await page.getByRole("switch", {name:"Guest mode",exact:true}).check();
+  assert.equal(await page.locator("comfort-sense-panel").evaluate(el => el.draft.guest_mode), true);
+  await openFold("preset-behavior");
+  await page.locator('[data-field="sleep_room"]').selectOption("living");
+  assert.equal(await page.locator("comfort-sense-panel").evaluate(el => el.draft.guest_mode), false);
+  assert.equal(await guestRoom.inputValue(), "");
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
   assert.equal(await page.getByText("Proportional · Kp", { exact: true }).count(), 0);
   await page.getByText("PID tuning & learning", { exact: true }).click();
   await page.getByRole("combobox", { name: "Average PID tuning", exact: true }).selectOption("manual");

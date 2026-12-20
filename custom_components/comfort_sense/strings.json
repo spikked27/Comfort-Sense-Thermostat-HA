@@ -120,7 +120,7 @@
       },
       "presets": {
         "title": "Away, Sleep and Boost",
-        "description": "Saved preset targets remain unchanged when the thermostat dial starts a temporary manual hold. Temperatures use {temperature_unit}.",
+        "description": "Temperatures use {temperature_unit}. Choose two different rooms to use Guest mode. Turn it on from the thermostat device to average both rooms during Sleep. Dial changes still start a temporary hold.",
         "data": {
           "away_temperature": "Away target",
           "sleep_temperature": "Sleep target",
@@ -128,7 +128,8 @@
           "boost_minutes": "Boost duration (minutes)",
           "away_delay_minutes": "Confirmed absence delay (minutes)",
           "sleep_room": "Sleep temperature source",
-          "manual_hold_minutes": "Manual hold duration (minutes)"
+          "manual_hold_minutes": "Manual hold duration (minutes)",
+          "guest_room": "Guest room (optional)"
         }
       },
       "relay": {
@@ -202,7 +203,9 @@
       "invalid_schedule": "Choose an existing Schedule helper, a valid source and a target below the safety limit.",
       "invalid_cycle": "The PWM cycle must be at least the minimum on time plus minimum off time.",
       "invalid_morning": "Select next-alarm timestamp sensors, an existing room or Average, and a target below the safety limit.",
-      "invalid_alarm_window": "Choose different valid start and end times for the wake-up window."
+      "invalid_alarm_window": "Choose different valid start and end times for the wake-up window.",
+      "invalid_guest_room": "Choose a Sleep room and a different guest room, or set the guest room to None.",
+      "invalid_heater": "Choose a heater relay outside Comfort Sense."
     }
   },
   "options": {
@@ -325,7 +328,7 @@
       },
       "presets": {
         "title": "Away, Sleep and Boost",
-        "description": "Saved preset targets remain unchanged when the thermostat dial starts a temporary manual hold. Temperatures use {temperature_unit}.",
+        "description": "Temperatures use {temperature_unit}. Choose two different rooms to use Guest mode. Turn it on from the thermostat device to average both rooms during Sleep. Dial changes still start a temporary hold.",
         "data": {
           "away_temperature": "Away target",
           "sleep_temperature": "Sleep target",
@@ -333,7 +336,8 @@
           "boost_minutes": "Boost duration (minutes)",
           "away_delay_minutes": "Confirmed absence delay (minutes)",
           "sleep_room": "Sleep temperature source",
-          "manual_hold_minutes": "Manual hold duration (minutes)"
+          "manual_hold_minutes": "Manual hold duration (minutes)",
+          "guest_room": "Guest room (optional)"
         }
       },
       "relay": {
@@ -407,7 +411,9 @@
       "invalid_schedule": "Choose an existing Schedule helper, a valid source and a target below the safety limit.",
       "invalid_cycle": "The PWM cycle must be at least the minimum on time plus minimum off time.",
       "invalid_morning": "Select next-alarm timestamp sensors, an existing room or Average, and a target below the safety limit.",
-      "invalid_alarm_window": "Choose different valid start and end times for the wake-up window."
+      "invalid_alarm_window": "Choose different valid start and end times for the wake-up window.",
+      "invalid_guest_room": "Choose a Sleep room and a different guest room, or set the guest room to None.",
+      "invalid_heater": "Choose a heater relay outside Comfort Sense."
     }
   },
   "entity": {

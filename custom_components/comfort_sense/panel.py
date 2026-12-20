@@ -93,6 +93,8 @@ def checked_config(hass,entry,shown,unit,acknowledge=False):
         domains=HEAT_SOURCE_DOMAINS if kind=="heat_source" else {"sensor"} if kind in ("temperature","timestamp","illuminance") else {"binary_sensor","person","device_tracker","zone"} if kind=="presence" else {kind}
         if domain not in domains:raise ValueError(f"Invalid {kind} entity: {eid}")
         registered=registry.async_get(eid)
+        if registered and registered.platform==DOMAIN and kind=="switch":
+            raise ValueError("Choose a heater relay outside Comfort Sense")
         if registered and registered.platform==DOMAIN and kind=="temperature":
             raise ValueError("Select the original room temperature sensor, not a Comfort Sense calculated sensor")
         state=hass.states.get(eid)

@@ -15,7 +15,7 @@ const tabs = [
 ];
 const settingsPages = [
   ["equipment", "Heating", "Heater, outdoor sensor, presence and other heat", "radiator"],
-  ["advanced", "Presets", "Comfort, Away, Sleep and Boost temperatures", "thermometer"],
+  ["advanced", "Presets", "Temperatures, Guest mode and holds", "thermometer"],
   ["solar", "Solar gain", "Weather forecast and room light sensors", "weather-sunny"],
 ];
 const icon = (name) => `<ha-icon icon="mdi:${name}" aria-hidden="true"></ha-icon>`;
@@ -1015,6 +1015,16 @@ class ComfortSensePanel extends HTMLElement {
     }
   }
   advanced() {
+    const guestOptions = this.draft.rooms.filter(r => r.id !== this.draft.sleep_room);
+    const guest = this.draft.rooms.length > 1 && "guest_mode" in this.draft
+      ? this.fold("Guest mode", this.draft.guest_mode ? "On during Sleep" : "Off", "guest-mode",
+          this.draft.sleep_room
+            ? this.select("Guest room", "guest_room", {"": "Choose a room", ...Object.fromEntries(
+                guestOptions.map(r => [r.id, r.name || "Unnamed room"]))}) +
+              (this.draft.guest_room ? this.toggle("Guest mode", "guest_mode",
+                "During Sleep, use the average of both bedrooms even without motion.") : "")
+            : '<p class="hint">Choose a Sleep room under Holds &amp; Sleep room first.</p>')
+      : "";
     const presetTemps = ["comfort", "away", "sleep", "boost"].map(preset =>
       `<div class="preset-tile">${this.number(`${preset[0].toUpperCase() + preset.slice(1)} (${this.data.unit})`, `${preset}_temperature`)}</div>`
     ).join("");
@@ -1030,6 +1040,7 @@ class ComfortSensePanel extends HTMLElement {
       <section class="card small-panel"><div class="cardhead"><h2>Temperature presets</h2></div>
         <div class="preset-grid">${presetTemps}</div></section>
       ${this.fold("Holds & Sleep room", `${this.draft.manual_hold_minutes} min hold`, "preset-behavior", holds)}
+      ${guest}
       ${this.fold("PID tuning & learning", this.draft.average_tuning_mode === "manual" ? "Manual" : "Automatic",
         "pid-learning", tuning, {open: this.draft.average_tuning_mode === "manual"})}
     </div>`;
@@ -1184,6 +1195,10 @@ class ComfortSensePanel extends HTMLElement {
       this.draft.alarm_owners = Object.fromEntries(
         Object.entries(this.draft.alarm_owners).filter(([k]) => value.includes(k)),
       );
+    if (path === "sleep_room" && (!value || value === this.draft.guest_room))
+      this.draft.guest_room = "";
+    if ((path === "sleep_room" || path === "guest_room") && !this.draft.guest_room)
+      this.draft.guest_mode = false;
     if (/^schedules\.\d+\.entity_id$/.test(path) && value) {
       delete this.draft.schedules[Number(path.split(".")[1])].weekly;
     }
@@ -1289,7 +1304,8 @@ class ComfortSensePanel extends HTMLElement {
                 : Number(input.value) * Number(input.dataset.scale || 1)
               : input.value,
         );
-        if (input.type === "checkbox" || input.dataset.field.endsWith("tuning_mode") || input.dataset.field.endsWith("solar_lights_mode")) {
+        if (input.type === "checkbox" || ["guest_room", "sleep_room"].includes(input.dataset.field) ||
+            input.dataset.field.endsWith("tuning_mode") || input.dataset.field.endsWith("solar_lights_mode")) {
           const path = input.dataset.field;
           const checked = input.checked;
           this.render();
@@ -1361,6 +1377,10 @@ class ComfortSensePanel extends HTMLElement {
             const rooms = source.rooms.filter(id => id !== r.id);
             return rooms.length ? [{...source, rooms}] : [];
           });
+          if ([this.draft.sleep_room, this.draft.guest_room].includes(r.id)) {
+            this.draft.guest_room = "";
+            this.draft.guest_mode = false;
+          }
           if (this.draft.sleep_room === r.id) this.draft.sleep_room = "";
           if (this.draft.morning_source === r.id) this.draft.morning_source = "Average";
           this.dirty = true;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.8a1
+
+- Add **Guest mode** for overnight stays. During Sleep, the thermostat gives the Sleep room and guest room equal weight even when motion stops. It keeps your Sleep temperature and uses the existing group PID controller.
+- Choose the two rooms under **Comfort Sense → Settings → Presets**. Save once, then use the **Guest mode** switch on the thermostat device for future visits. The setting survives restarts and only affects Sleep.
+- If a bedroom loses its temperature reading, the other bedroom takes over. Ready by plans, daytime occupancy and room protection keep their usual behavior.
+- Update through HACS with prereleases enabled and restart Home Assistant. Guest mode defaults to off.
+
 ## 0.9.7a2
 
 - Ready by skips likely Samsung Clock Sleep mode events exactly three seconds past the minute. For example, 06:00:03 is skipped and 06:00:00 still counts. This check only applies when the phone identifies Samsung Clock as the source.
