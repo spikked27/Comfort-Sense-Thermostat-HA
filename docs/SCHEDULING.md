@@ -59,6 +59,26 @@ Off stays Off, confirmed Away suppresses schedules, and manual Boost takes
 temporary priority. Shadow calculates plans without commanding the heater.
 Heat/Off selection is restored after restart; an Off thermostat remains Off. New installs and the first upgrade from versions without saved HVAC mode need Heat selected once.
 
+## When sensors reconnect
+
+After startup or an integration reload, the first early start needs a complete
+set of valid temperature readings. **Average** and **Auto** wait for all rooms.
+A plan for one room waits only for that room's temperature sensors. Both also
+wait for the outdoor temperature if configured. Stale readings and states
+marked as restored do not count.
+
+**Schedules** shows the missing inputs. **Ready by** keeps the deadline and
+lists the missing inputs in `plan.waiting_for`. **Estimated heating start**
+stays unknown until Comfort Sense can calculate the start. Once the readings
+are available together, it recalculates and starts immediately if due, subject
+to relay timing. There is no fixed delay. Later sensor outages follow normal
+control rules.
+
+While waiting, normal heating and room protection use the current target
+and valid readings. The selected temperature source must still be available
+for heat to run. If a sensor stays offline, the early start for that source is
+skipped. The scheduled action or alarm hold still applies at its usual time.
+
 ## Learning and ready-by status
 
 Normal heating observations identify each room's heat delivery delay, heating rate

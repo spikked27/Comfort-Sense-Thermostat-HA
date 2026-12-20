@@ -71,6 +71,11 @@ Comfort Sense estimates how early to warm that room. A validated model uses heat
 response, outdoor heat loss and delivery delay. Before learning is ready, it uses
 your fallback warm-up rate. **Maximum morning preheat** bounds the lead time.
 
+After a restart, **Schedules** shows which temperature readings are still
+missing. [Ready by waits for those readings](SCHEDULING.md#when-sensors-reconnect)
+before starting early. Normal heating and room protection continue with a
+valid control source and the current target.
+
 Automatic PID tuning can make bounded hourly adjustments during the first day,
 starting after six hours and three heating cycles if independent later observations
 confirm the response. The room and Average learning statuses show this early stage.

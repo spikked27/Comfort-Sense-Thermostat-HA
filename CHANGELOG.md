@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.8a2
+
+- Fix premature Ready by heating after a restart or integration reload. Schedules and alarms wait for the required temperature readings before calculating an early start. This prevents a partial average from locking in a longer warm-up.
+- Keep the deadline visible while temperatures return. The Schedules page and alarm preview identify missing inputs. Once readings are complete, the thermostat recalculates and starts preheating if due.
+- Normal PID heating and cold-room protection keep using the current target and valid readings. Scheduled changes at the deadline, warm-room protection and relay timing remain in effect.
+- Update through HACS with prereleases enabled and restart Home Assistant. Existing settings and learned models are preserved.
+
 ## 0.9.8a1
 
 - Add **Guest mode** for overnight stays. During Sleep, the thermostat gives the Sleep room and guest room equal weight even when motion stops. It keeps your Sleep temperature and uses the existing group PID controller.

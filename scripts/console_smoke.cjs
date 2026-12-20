@@ -598,6 +598,15 @@ const assert = require("node:assert/strict");
   await openFold("warmup-limits");
   assert.equal(await page.getByRole('combobox',{name:'Rooms to prepare',exact:true}).inputValue(),'Average');
   assert.equal(await page.getByText(/Heating starts ≈/).count(),1);
+  await page.locator('comfort-sense-panel').evaluate(el=>{
+    const plan=el.entry.live.morning_plan;
+    const original={...plan};
+    Object.assign(plan,{status:'waiting_for_sensors',waiting_for:['Study','Outdoor temperature'],estimated_start:null});
+    const preview=el.planPreview();
+    Object.assign(plan,original);
+    if(!preview.includes('Waiting for Study, Outdoor temperature')||/Heating starts|Learned estimate|Learning estimate/.test(preview))
+      throw new Error('Startup preview showed a premature heating estimate');
+  });
   if(output){
     await page.setViewportSize({width:1440,height:1400});
     const plan=page.locator('[data-plan-preview]');
