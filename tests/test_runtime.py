@@ -106,6 +106,83 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await asyncio.gather(*self.hass.tasks,return_exceptions=True)
 
+    async def test_guest_mode_uses_only_bedrooms_and_follows_sensor_availability(self):
+        self.entry.data["rooms"].append(room("c"))
+        self.entry.options={"sleep_room":"a","guest_room":"b","guest_mode":True,
+                            "sleep_temperature":21,"room_buffer":4}
+        r=runtime.Runtime(self.hass,self.entry)
+        self.set("sensor.c","23","°C")
+        self.set("binary_sensor.c","on")
+        r.occupancy["c"].moving_average(True,1800)
+        await r.change(mode="heat",preset="sleep")
+        self.assertEqual(r.active_source,"A + B")
+        self.assertEqual(r.primary_controller()[0],"_group")
+        self.assertEqual(r.current_temperature,21)
+        self.assertEqual(r.target_temperature,21)
+        self.assertEqual(r.room_data["c"]["weight"],0)
+        self.assertTrue(r.guest_active)
+        for sensor,remaining,active in (("a","B",True),("b","Unavailable",False)):
+            self.set("sensor."+sensor,"unavailable")
+            await r.change()
+            self.assertEqual(r.active_source,remaining)
+            self.assertEqual(r.guest_active,active)
+        self.assertFalse(r.proposed)
+        self.set("sensor.a","20","°C")
+        await r.change()
+        self.assertEqual(r.active_source,"A")
+        self.assertFalse(r.guest_active)
+        self.set("sensor.b","22","°C")
+        await r.change()
+        self.assertEqual(r.active_source,"A + B")
+        await r.change(preset="comfort")
+        self.assertEqual(r.active_source,"C")
+        self.assertFalse(r.guest_active)
+        await r.change(preset="sleep")
+        self.assertTrue(r.guest_active)
+        self.set("sensor.c","26","°C")
+        await r.change()
+        self.assertTrue(r.guards["c"].hot)
+        self.assertFalse(r.proposed)
+
+    async def test_guest_mode_respects_away_boost_vacation_and_ready_by(self):
+        r=self.r
+        r.config.update(sleep_room="a",guest_room="b",guest_mode=True,sleep_temperature=18)
+        await r.change(mode="heat",preset="sleep")
+        self.assertTrue(r.guest_active)
+        await r.start_manual_hold(20)
+        self.assertEqual(r.target_temperature,20)
+        await r.configure({"guest_mode":False},persist=False)
+        self.assertEqual(r.active_source,"A")
+        self.assertEqual(r.target_temperature,20)
+        await r.configure({"guest_mode":True},persist=False)
+        for preset in ("away","boost","vacation"):
+            await r.select_preset(preset)
+            self.assertFalse(r.guest_active)
+            self.assertTrue(r.config["guest_mode"])
+        await r.change(preset="sleep")
+        r.config.update(morning_enabled=True,alarm_sensors=["sensor.alarm"],morning_source="Average",
+                        morning_target=23,max_preheat_minutes=180)
+        self.set("sensor.alarm",datetime.fromtimestamp(self.now.timestamp()+900,timezone.utc).isoformat())
+        await r.change()
+        self.assertEqual(r.active_source,"Average")
+        self.assertFalse(r.guest_active)
+        self.assertEqual(r.target_temperature,23)
+        self.set("sensor.alarm","unavailable")
+        await r.change()
+        self.assertTrue(r.guest_active)
+        self.set("zone.home","0")
+        await r.change()
+        self.advance(1800)
+        await r.change()
+        self.assertFalse(r.guest_active)
+        self.assertEqual(r.active_source,"Average")
+
+    def test_guest_settings_require_two_real_distinct_rooms(self):
+        for normal,guest,enabled in (("a","a",True),("","b",True),("a","gone",False),
+                                     ("a","",True),("a","b","true")):
+            with self.assertRaises(ValueError):
+                runtime.validate({**self.entry.data,"sleep_room":normal,"guest_room":guest,"guest_mode":enabled})
+
     async def test_minimum_occupied_time_validation(self):
         for value in (-1,31,float("nan"),float("inf")):
             with self.assertRaises(ValueError):

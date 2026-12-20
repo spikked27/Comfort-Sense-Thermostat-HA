@@ -63,6 +63,34 @@ async def test_configuration_entities_live_persistence_units_and_no_unload(hass)
     assert restored.config["manual_hold_minutes"]==90
 
 
+async def test_guest_switch_persists_and_changes_sleep_source_without_reload(hass):
+    entry,runtime=await setup(hass)
+    await runtime.configure({"sleep_room":"bed","guest_room":"living","sleep_temperature":21})
+    await runtime.change(mode="heat",preset="sleep")
+    await hass.async_block_till_done()
+    switch="switch.test_heat_guest_mode"
+    assert hass.states.get(switch).state=="off"
+    assert runtime.active_source=="Bedroom"
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN][entry.entry_id] is runtime
+    climate=hass.states.get("climate.test_heat_thermostat").attributes
+    assert climate["preset_mode"]=="sleep"
+    assert climate["guest_mode"] and climate["guest_mode_active"]
+    assert climate["guest_room"]=="Living Room"
+    assert climate["active_rooms"]==["Living Room","Bedroom"]
+    assert climate["current_temperature"]==pytest.approx(70)
+    assert entry.options["guest_mode"]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(switch).state=="on"
+    assert hass.states.get(switch).attributes["active"]
+    await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    assert not entry.options["guest_mode"]
+    assert hass.states.get("climate.test_heat_thermostat").attributes["active_room"]=="Bedroom"
+
+
 async def test_group_mean_single_target_and_room_protection(hass):
     entry,runtime=await setup(hass)
     for value in runtime.occupancy.values():value.moving_average(True,1800)

@@ -53,6 +53,7 @@ You can also pin a room or use the whole-home average.
 | **Optional solar gain** | Configure room light sensors and an hourly weather source in the sidebar GUI. Learn validated daylight heat contributions without speculative pre-dawn reductions. |
 | **Ready by heating** | Aim for your target by a Scheduler Comfort event, a native Schedule block, or a phone alarm. |
 | **Away, Sleep and Boost** | Use a lower away target, focus on a sleeping room, or run a timed Boost that keeps its end time when you save routine settings. |
+| **[Guest mode](docs/USER_GUIDE.md#guest-mode)** | Average two bedrooms during Sleep, even when nobody is moving. Switch it off after the visit. |
 | **Try it alongside your thermostat** | Shadow mode calculates demand without commanding your heater. Thermal identification pauses without zone heat feedback. |
 
 Comfort Sense controls **one heating switch for one shared heating zone**. All rooms

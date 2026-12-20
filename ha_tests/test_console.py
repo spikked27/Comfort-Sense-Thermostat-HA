@@ -57,7 +57,7 @@ async def test_console_rejects_non_admin_reads_and_writes(hass,hass_ws_client,ha
         assert result["error"]["code"]=="unauthorized"
 
 
-async def test_console_save_during_boost_preserves_live_heat_and_timer(hass, hass_ws_client):
+async def test_console_save_during_boost_preserves_live_heat_and_timer(hass, hass_ws_client, switch_platform):
     commands = []
 
     async def switch(call):

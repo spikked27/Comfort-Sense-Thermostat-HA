@@ -33,7 +33,7 @@ async def test_user_room_review_and_setup(hass):
     assert hass.states.get("climate.test_heat_thermostat") is not None
 
 
-async def test_shadow_setup_unload_never_calls_switch(hass):
+async def test_shadow_setup_unload_never_calls_switch(hass, switch_platform):
     calls=[]
     async def command(call): calls.append(call)
     hass.services.async_register("switch","turn_on",command)
@@ -93,7 +93,7 @@ async def test_room_options_update_manual_fallback_without_changing_average(hass
     assert runtime.rooms[0]["tuning_mode"]=="auto"
 
 
-async def test_active_unload_requests_heater_off(hass):
+async def test_active_unload_requests_heater_off(hass, switch_platform):
     calls=[]
     async def command(call): calls.append(call.service)
     hass.services.async_register("switch","turn_on",command)

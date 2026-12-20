@@ -59,6 +59,8 @@ class ComfortSenseClimate(ComfortSenseEntity, ClimateEntity):
         boost_until = r.manual_until if r.preset_hold == "boost" and holding else r.boost_until
         return {"shadow_mode": r.config["shadow"], "control_reason": r.reason,
                 "target_origin":r.target_origin,
+                "guest_mode":r.config["guest_mode"],"guest_mode_active":r.guest_active,
+                "guest_room":next((room["name"] for room in r.rooms if room["id"]==r.config["guest_room"]),None),
                 "active_room":r.active_source,"reaction_time":r.config["reaction_time"],
                 "occupancy_window_minutes":r.occupancy_window_minutes,
                 "minimum_occupancy_minutes":r.config["minimum_occupancy_minutes"],

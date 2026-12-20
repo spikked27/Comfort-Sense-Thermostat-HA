@@ -40,6 +40,26 @@ Unknown home presence does not mean Away. Confirmed automatic Away takes priorit
 over Boost and morning schedules. Changing presets does not turn an Off thermostat
 on; select Heat when required.
 
+## Guest mode
+
+For overnight visitors, use **Guest mode** on a thermostat with at least two rooms.
+
+1. Open **Comfort Sense → Settings → Presets → Holds & Sleep room** and choose your usual Sleep room.
+2. Open **Guest mode**, choose a different room, turn on the switch and save.
+3. After the visit, turn off **Guest mode** on the thermostat device. The room choice stays saved for next time.
+
+The switch stays on across restarts and future nights. The **Sleep** preset determines
+when the two rooms share control. No extra timer or motion threshold is needed.
+For example, if the two bedrooms read 64°F and 66°F, the group PID controller
+uses 65°F against the existing Sleep target. A dial hold still controls the target.
+Active schedules and morning preheating keep their configured room choices.
+
+**Active room** shows both names. If one bedroom loses its temperature reading,
+the other controls heating by itself until both readings return. If both are missing,
+Comfort Sense suspends the call for heat. Room protection and relay timing still apply.
+The thermostat's `guest_mode` attribute shows the saved switch setting, while
+`guest_mode_active` indicates that the guest room is currently included during Sleep.
+
 ## Weekly schedules and morning comfort
 
 Create a native **Schedule helper** in HA and draw weekly blocks in its time-grid

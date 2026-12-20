@@ -1,4 +1,5 @@
 import pytest
+from homeassistant.setup import async_setup_component
 from pathlib import Path
 from shutil import copytree, ignore_patterns
 
@@ -15,3 +16,10 @@ def hass_config_dir(tmp_path):
 @pytest.fixture(autouse=True)
 def enable_custom(enable_custom_integrations):
     yield
+
+
+@pytest.fixture
+async def switch_platform(hass):
+    # Load HA's switch services before these tests install their fake relay.
+    # Forwarding the Guest mode switch must not replace the test callbacks.
+    assert await async_setup_component(hass, "switch", {})

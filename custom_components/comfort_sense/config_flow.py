@@ -4,6 +4,7 @@ import uuid
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from .const import DEFAULTS, DOMAIN
 from .settings import validate
@@ -94,7 +95,10 @@ class Editor:
             candidate["outdoor_sensor"]=user_input.get("outdoor_sensor","")
             heater=candidate.get("heater")
             current=self.config_entry.entry_id if self.options_editor else None
-            if any(e.entry_id!=current and {**e.data,**e.options}.get("heater")==heater for e in self.hass.config_entries.async_entries(DOMAIN)):
+            registered=er.async_get(self.hass).async_get(heater)
+            if registered and registered.platform == DOMAIN:
+                errors["base"]="invalid_heater"
+            elif any(e.entry_id!=current and {**e.data,**e.options}.get("heater")==heater for e in self.hass.config_entries.async_entries(DOMAIN)):
                 errors["base"]="heater_already_configured"
             elif not self.hass.states.get(heater):
                 errors["base"]="heater_missing"
@@ -124,6 +128,8 @@ class Editor:
                     if not assigned or remaining:
                         sources.append({**source, "rooms": remaining})
                 self.config["heat_sources"] = sources
+                if self.editing in (self.config.get("sleep_room"), self.config.get("guest_room")):
+                    self.config.update(guest_room="", guest_mode=False)
                 if self.config.get("sleep_room")==self.editing:self.config["sleep_room"]=""
                 return await self.async_step_manage()
             return await self.async_step_room()
@@ -176,19 +182,29 @@ class Editor:
         return self.async_show_menu(step_id="advanced",menu_options=["presets","relay","average_pid","init"])
 
     async def async_step_presets(self,user_input=None):
+        errors={}
         if user_input is not None:
             values=dict(user_input)
             for key in ("away_temperature","sleep_temperature","boost_temperature"):
                 values[key]=native_temperature(values[key],self.form_unit)
-            self.config.update(values)
-            return await self.async_step_advanced()
+            guest=values.get("guest_room","")
+            if guest and (not values.get("sleep_room") or guest==values["sleep_room"]):
+                errors["base"]="invalid_guest_room"
+            else:
+                if not guest:
+                    values.update(guest_room="", guest_mode=False)
+                self.config.update(values)
+                return await self.async_step_advanced()
         self.form_unit=self.unit
         fields={vol.Required(k,default=round(display_temperature(self.config[k],self.unit),3)):temperature(5,27,self.unit)
             for k in ("away_temperature","sleep_temperature","boost_temperature")}
         fields.update({vol.Required(k,default=self.config[k]):number(*args) for k,args in {
             "boost_minutes":(1,240,"min"),"manual_hold_minutes":(1,1440,"min"),"away_delay_minutes":(0,180,"min")}.items()})
         fields[vol.Optional("sleep_room",default=self.config["sleep_room"])]=vol.In({"":"Use thermostat source",**{r["id"]:r["name"] for r in self.config["rooms"]}})
-        return self.async_show_form(step_id="presets",data_schema=vol.Schema(fields),description_placeholders={"temperature_unit":self.unit})
+        if len(self.config["rooms"])>1:
+            fields[vol.Optional("guest_room",default=self.config["guest_room"])]=vol.In(
+                {"":"None",**{r["id"]:r["name"] for r in self.config["rooms"]}})
+        return self.async_show_form(step_id="presets",data_schema=vol.Schema(fields),errors=errors,description_placeholders={"temperature_unit":self.unit})
 
     async def async_step_relay(self,user_input=None):
         errors={}

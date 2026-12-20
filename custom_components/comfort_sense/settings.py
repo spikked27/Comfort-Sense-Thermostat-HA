@@ -124,6 +124,13 @@ def validate(config):
             raise ValueError("Invalid schedule settings")
     if config["sleep_room"] and config["sleep_room"] not in ids:
         raise ValueError("Sleep room no longer exists")
+    guest = config["guest_room"]
+    if not isinstance(guest, str) or (guest and (
+        guest not in ids or not config["sleep_room"] or guest == config["sleep_room"]
+    )):
+        raise ValueError("Select two different rooms for Sleep and Guest mode")
+    if not isinstance(config["guest_mode"], bool) or (config["guest_mode"] and not guest):
+        raise ValueError("Choose a guest room before enabling Guest mode")
     if max(config[k] for k in ("comfort_temperature", "away_temperature", "boost_temperature", "sleep_temperature")) >= config["max_temperature"]:
         raise ValueError("Preset targets must be below safety limit")
     return config
