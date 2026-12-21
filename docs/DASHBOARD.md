@@ -68,6 +68,22 @@ Hover over a graph to inspect readings. Tap to pin a timestamp, drag to select
 another, or use arrow keys. Tap a value in the graph tooltip or a room legend to
 open More Info. Escape or the tooltip's × clears the selection.
 
+### Reading a warm-up
+
+- **Amber dashes** show the regular target. While preheating, the card keeps
+  the prior target visible when the same preset has a recorded reading before
+  warm-up. If that reading is missing, the card leaves a gap.
+- **Purple with a diamond** shows the temporary preheat goal. Tap the line to
+  see the goal, whether an alarm or schedule requested it, and the Ready by time.
+  The Preheat legend appears only in time ranges that include warm-up.
+- **Orange shading** tracks the furnace or heat call independently. The furnace
+  can cycle during the purple interval.
+
+For example, Sleep can remain at 65°F while an alarm calls for 68°F by 6 AM.
+The purple line shows 68°F during warm-up. When Comfort takes over at 6 AM,
+the amber line moves to 68°F. Existing recorded Comfort Sense history works
+without adding any helpers.
+
 ## Optional equipment
 
 Expand **Optional equipment** in the visual editor to choose:
