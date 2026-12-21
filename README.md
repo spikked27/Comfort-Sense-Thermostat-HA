@@ -97,6 +97,10 @@ it is not yet included in the default HACS catalog.
 in the native card picker. Rooms and sensors follow the integration automatically;
 tap readings for Home Assistant's More Info dialog. [Cards and previews →](docs/DASHBOARD.md)
 
+On the [temperature graph](docs/DASHBOARD.md#reading-a-warm-up), purple shows
+preheating, amber dashes show the regular target, and orange shading shows
+furnace activity. Tap a purple segment for the alarm or schedule deadline.
+
 | Control | Use it for |
 |---|---|
 | **Thermostat card** | Heat/Off, the temperature target, and Comfort, Away, Sleep, Boost and Vacation presets. |

@@ -340,6 +340,40 @@ const root=path.resolve(__dirname,'..');
     assert.match(await page.locator('[data-alarm-preview-detail="0"]').textContent(),/At target now/);
     await page.evaluate(()=>{h.states['climate.upper']={...h.states['climate.upper'],attributes:{...h.states['climate.upper'].attributes,morning_plan:null}};card.hass={...h};});
     assert.equal(await page.locator('[data-alarm-preview="0"]').isVisible(),false);
+    // The same recorded selection paints the main plot and medium History view.
+    for(const [layout,width] of [['full',480],['medium',320],['full',280]]){
+      await page.setViewportSize({width,height:1200});
+      await page.evaluate(async layout=>{
+        card.setConfig({layout,entity:'climate.upper',furnace:'binary_sensor.furnace'});
+        card.hass=h;await card._loadCatalog();
+        card._tab=layout==='medium'?'history':'overview';card._showPage();
+      },layout);
+      await page.waitForFunction(()=>!card._historyBusy&&!card._catalogBusy);
+      const plot=page.locator('[data-chart="'+(layout==='medium'?'0-target-history':'0-temperature')+'"]');
+      await plot.evaluate(node=>{
+        const start=Date.now()/1000-1800;
+        const schedule={binding_id:'morning_alarm',phase:'preheat',active:true,start,target:20};
+        const reading=(offset,temperature,p)=>card._thinHistoryRow({lu:start+offset,s:'heat',a:{
+          preset_mode:'sleep',current_temperature:66.5,temperature,rooms:{added:{schedule:p}}}});
+        card._history['climate.upper']=[reading(-7200,65),reading(-5400,68,schedule),
+          reading(-2700,68,schedule),reading(0,68,{...schedule,phase:'active'})];
+        card._drawAll();
+        card._selectGraph(node,start-2700,true);
+      });
+      assert.equal(await plot.locator('.preheat-start').count(),1);
+      assert.equal(await page.locator('[data-preheat-key]:visible').count(),1);
+      assert.match(await plot.locator('.preheat-row').textContent(),/Alarm preheat by .*68°F/);
+      assert.match(await plot.locator('.graph-tooltip').textContent(),/Prior target65°F/);
+      assert.ok(await plot.locator('.graph-tooltip').evaluate(t=>t.scrollWidth<=t.clientWidth+1&&t.scrollHeight<=t.clientHeight+1));
+      const stamp=await plot.getAttribute('aria-valuenow');
+      await page.evaluate(()=>card._drawAll());
+      assert.equal(await plot.getAttribute('aria-valuenow'),stamp);
+      await plot.locator('.preheat-row').click();
+      assert.equal(await page.evaluate(()=>more.at(-1).entity),'sensor.upper_ready_by');
+      await page.evaluate(()=>{card._history['climate.upper']=[];card._drawAll();});
+      assert.equal(await page.locator('[data-preheat-key]:visible').count(),0);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS: all layouts, More Info, actions, auto discovery, changes, outages, focus, graph selection, editor and narrow screens.');
   }finally{await browser.close();}

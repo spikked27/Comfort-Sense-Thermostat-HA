@@ -222,6 +222,70 @@ test('graph details retain exact values, units and zero occupancy',()=>{
   assert.equal(card._graphNearest([100,200,300],150),100);
   assert.equal(card._graphNearest([100,200,300],180),200);
 });
+function warmupHistory(){
+  const {card}=fixture(),zone=card._config.zones[0];
+  zone.ready_by='sensor.zone_deadline';
+  card._hass.config={time_zone:'UTC'};card._hass.locale={language:'en-US'};
+  const now=Math.floor(Date.now()/1000),deadline=now-600;
+  const plan={binding_id:'morning_alarm',phase:'preheat',active:true,start:deadline,target:20};
+  function row(time,temperature,schedule=null,other={},state='heat'){
+    return card._thinHistoryRow({lu:time,s:state,a:{preset_mode:'sleep',temperature,current_temperature:66.4,
+      schedules:[plan],rooms:{stable_id:{schedule}},...other}});
+  }
+  const series=rows=>{card._history[zone.entity]=rows;return card._temperatureSeries(zone);};
+  return {card,zone,plan,deadline,row,series};
+}
+test('the selected alarm draws a separate goal until Comfort actually starts',()=>{
+  const {card,plan,deadline:d,row,series}=warmupHistory();
+  const data=series([row(d-500,65),row(d-450,68,plan),row(d-20,68,plan),
+    row(d+.3,68,{...plan,phase:'active'}),row(d+30,69,null,{preset_mode:'manual'})]);
+  assert.equal(data.length,3);
+  const at=t=>card._graphDetails({series:data},t);
+  assert.equal(at(d-480).length,2);
+  assert.equal(at(d-5)[1].text,'65°F');
+  assert.equal(at(d-5)[1].name,'Prior target');
+  assert.equal(at(d-5)[2].text,'68°F');
+  assert.match(at(d-5)[2].name,/^Alarm preheat by /);
+  assert.equal(at(d-5)[2].entityId,'sensor.zone_deadline');
+  assert.equal(at(d+1).length,2);
+  assert.equal(at(d+1)[1].text,'68°F');
+  assert.equal(at(d+40)[1].text,'69°F');
+  assert.equal(at(d+40)[1].name,'Target');
+});
+test('no preheat for unselected candidates, manual holds, disabled heat or active blocks',()=>{
+  const {plan,deadline:d,row,series}=warmupHistory();
+  for(const r of [row(d-30,65),row(d-30,68,{...plan,active:false}),row(d-30,68,{...plan,phase:'active'}),
+    row(d-30,68,plan,{preset_mode:'manual'}),row(d-30,68,plan,{},'off'),row(d,68,plan)]){
+    assert.equal(series([r]).length,2);
+  }
+});
+test('clipped schedule history and missing data never manufacture a previous target',()=>{
+  const {card,zone,plan,deadline:d,row,series}=warmupHistory();
+  card._hass.states[zone.entity].attributes.temperature_unit='°C';
+  const schedule={...plan,binding_id:'scheduler:example:0'};
+  const first=card._thinHistoryRow({last_updated:new Date((d-300)*1000).toISOString(),state:'heat',
+    attributes:{preset_mode:'sleep',temperature:20,rooms:{new_id:{schedule}},control_reason:'Warm room protection'}});
+  const data=series([first,row(d-200,20,schedule,{},'unavailable'),row(d-100,20,schedule)]);
+  const at=t=>card._graphDetails({series:data},t);
+  assert.equal(at(d-280).length,2);
+  assert.match(at(d-280)[1].name,/^Schedule preheat by /);
+  assert.equal(at(d-280)[1].text,'20°C');
+  assert.equal(at(d-150).find(r=>r.preheat),undefined);
+  assert.equal(at(d-150)[1].text,'—');
+  assert.equal(at(d-80).find(r=>r.name==='Prior target'),undefined);
+  assert.equal(at(d+10).find(r=>r.preheat),undefined);
+});
+test('preheat stops on cancellation and restarts independently of furnace activity',()=>{
+  const {card,plan,deadline:d,row,series}=warmupHistory(),node=graphNode();
+  const data=series([row(d-600,65),row(d-500,68,plan),row(d-300,65),row(d-200,68,plan),row(d,68)]);
+  card._paintGraphSelection=()=>{};
+  card._history['binary_sensor.furnace']=[{time:d-650,state:'off'}];
+  card._chart(node,data,false,null,'binary_sensor.furnace');
+  assert.equal((node.innerHTML.match(/class="preheat-start"/g)||[]).length,2);
+  assert.ok(!node.innerHTML.includes('furnace-run'));
+  assert.equal(card._graphDetails({series:data},d-250).length,2);
+  assert.equal(card._graphDetails({series:data},d-150)[2].text,'68°F');
+});
 function graphNode(){
   const handlers={},attributes={};
   return {handlers,attributes,clientWidth:400,clientHeight:132,dataset:{chart:'0-temperature'},

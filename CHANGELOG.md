@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.8a3
+
+- Distinguish Ready by preheating from ordinary target changes on the temperature graphs. A purple line with a diamond shows the temporary heating goal. Amber dashes keep the previous target visible when recorded.
+- Tap or hover to check the alarm or schedule deadline. The orange furnace shading still shows actual operation when a furnace sensor is configured.
+- This card update uses existing history. Heating behavior, settings and learned models are unchanged. Refresh the dashboard after the updated card resource loads.
+
 ## 0.9.8a2
 
 - Fix premature Ready by heating after a restart or integration reload. Schedules and alarms wait for the required temperature readings before calculating an early start. This prevents a partial average from locking in a longer warm-up.

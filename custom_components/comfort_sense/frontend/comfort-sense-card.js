@@ -4,6 +4,7 @@
   const number = v => v === null || v === undefined || v === '' || ['unknown','unavailable'].includes(v) ? null : Number.isFinite(Number(v)) ? Number(v) : null;
   const icon = name => '<ha-icon icon="mdi:' + name + '"></ha-icon>';
   const names = {comfort:'Comfort',away:'Away',sleep:'Sleep',boost:'Boost',vacation:'Vacation',manual:'Manual'};
+  const preheatColor='#c5a1ff';
   const presetIcons = {comfort:'sofa-outline',away:'home-export-outline',sleep:'weather-night',boost:'fire',vacation:'palm-tree'};
   const learningLabels = {'solar-gain':'Solar gain',pid:'PID confidence',solar:'Solar confidence',outdoor:'Outdoor confidence'};
   const tuningLabels = {learning:'Learning',early_tuning:'Early tuning',validated:'Validated',establishing:'Establishing',
@@ -32,6 +33,8 @@
     , ':host{display:flex;flex-direction:column;min-width:0}ha-card{width:100%;flex:1;display:flex;flex-direction:column}.wrap{width:100%}.tablet .zone{display:flex;flex-direction:column}.tablet .rooms{flex:1;align-content:start;grid-auto-rows:min-content}.single.tablet .wrap{display:flex;flex-direction:column;flex:1;margin:0}.single.tablet .overview-panel,.single.tablet .zones{display:flex;flex-direction:column;flex:1}.single.tablet .zone{flex:1}.learning-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.zone .learning-cell.info{display:flex;align-items:flex-start;flex-direction:column;gap:5px;background:#0c1112;border:1px solid #243031;border-radius:12px;padding:10px 11px;min-height:64px;text-align:left;width:100%;line-height:1.3}.learning-cell small{color:#9baaaa;font-size:11px}.learning-cell strong{font-size:13px;font-weight:500;overflow-wrap:anywhere;color:#d2e9e3}.learning-cell[data-confidence=Learning] strong{color:#dfc197}.wall .learning-grid,.summary .learning-grid,.tablet .tuning{display:none}.tabbed .zone-tabs{display:flex;margin-bottom:14px}.tabbed .zone-tabs button{flex:1;min-height:42px}.tabbed .zones,.tabbed .history-zones{grid-template-columns:minmax(0,1fr)}.tabbed .top{display:flex;justify-content:center}.tabbed .top .identity h1{display:none}.tabbed .metrics{flex-wrap:wrap;justify-content:center}.tabbed .wrap{max-width:780px}.tabbed .zone{border:0;padding:0;background:#000}.tabbed .room{min-height:34px}.hub-summary .presets{display:none}.hub-summary .zone{border:0;background:#000;padding:0}.hub-summary.single{border:1px solid var(--cs-edge);border-radius:20px}.hub-summary.single .wrap{padding:16px}.hub-summary .zone-title{font-size:16px}.hub-summary .reading{font-size:clamp(48px,14cqi,68px)!important}.hub-summary .temperatures{gap:18px;grid-template-columns:minmax(0,1fr) minmax(145px,.8fr)}.hub-summary .target-box{padding:12px 8px}.hub-summary .following{font-size:13px;min-height:28px}.hub-summary .expand-card{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;margin-top:12px;padding:0 4px;font-size:12px;color:#a9bfbc;background:transparent;border:0}.hub-summary .expand-card ha-icon{--mdc-icon-size:17px}@container(max-width:360px){.hub-summary .temperatures{grid-template-columns:1fr;gap:8px}.learning-grid{gap:6px}.zone .learning-cell.info{padding:9px;min-height:65px}}'
     , '.learning-disclosure{margin-top:12px;border:1px solid #263235;border-radius:12px}.learning-disclosure>summary{cursor:pointer;padding:10px 12px;color:#adbec0;font-size:12px;font-weight:650}.learning-disclosure>summary:hover{color:#e9f4f4}.learning-disclosure .learning-grid{margin:0;padding:0 10px 10px}'
     , '.presets.has-vacation{grid-template-columns:repeat(5,minmax(0,1fr))}.presets.has-vacation button ha-icon{display:none}.presets.has-vacation button{font-size:11px}@container(max-width:310px){.presets.has-vacation{grid-template-columns:repeat(3,minmax(0,1fr))}}'
+    , '.legend{flex-wrap:wrap;row-gap:4px}.legend i.target-key{background:repeating-linear-gradient(90deg,#ffd08a 0 5px,transparent 5px 8px)}.legend i.preheat-key{background:'+preheatColor+';position:relative}.legend i.preheat-key:before{content:"";position:absolute;top:-2px;left:0;width:6px;height:6px;background:'+preheatColor+';transform:rotate(45deg)}.legend [data-preheat-key]{color:'+preheatColor+'}.legend [data-preheat-key][hidden]{display:none}.chart-block{container-type:inline-size}@container(max-width:365px){.chart-title:has([data-preheat-key]:not([hidden]))>span{display:none}.chart-title .legend{width:100%;justify-content:space-between;column-gap:5px}}'
+    , '.graph-tooltip.preheating{padding:4px 8px}.graph-tooltip.preheating .graph-tooltip-head{margin:0}.graph-tooltip.preheating button.graph-tooltip-row{padding:1px 0;min-height:17px;gap:8px}.graph-tooltip.preheating .heat-row{margin-top:1px}.graph-tooltip .preheat-row{color:'+preheatColor+'}'
   ].join('\n');
 
   const layouts = {full:'tablet',medium:'wall',compact:'summary'};
@@ -279,7 +282,12 @@
           '<summary data-learning-toggle="'+key+'">Learning &amp; compensation</summary>'+
           '<div class="learning-grid">'+Object.entries(learningLabels).map(([id,label])=>'<button class="learning-cell info" aria-haspopup="dialog" data-learning="'+key+'-'+id+'"><small>'+label+'</small><strong>—</strong></button>').join('')+'</div></details>':'')+
         (this._config.expand_on_tap?'<button class="expand-card" data-action="expand" data-index="'+key+'">Full thermostat controls'+icon('arrow-expand')+'</button>':'')+
-        '<div class="chart-block"><div class="chart-title"><span>Temperature</span><div class="legend"><span><i></i>Room</span><span><i class="target-key"></i>Target</span>'+this._heatLegend(z)+'</div></div><div class="graph" data-chart="'+key+'-temperature"></div></div></section>';
+        '<div class="chart-block">'+this._temperatureHeading(z,'Temperature')+'<div class="graph" data-chart="'+key+'-temperature"></div></div></section>';
+    }
+    _temperatureHeading(zone,label) {
+      return '<div class="chart-title"><span>'+label+'</span><div class="legend"><span><i></i>Room</span><span><i class="target-key"></i>Target</span>'+
+        '<button class="info" data-preheat-key data-entity="'+esc(zone.ready_by||zone.entity)+'" hidden><i class="preheat-key"></i>Preheat</button>'+
+        this._heatLegend(zone)+'</div></div>';
     }
     _heatLegend(zone) {
       return this._config.furnace||zone.relay?'<button class="info" data-entity="'+esc(this._config.furnace||zone.relay||zone.entity)+'"><i class="furnace-key"></i>'+(this._config.furnace?'Furnace on':'Heat call')+'</button>':'';
@@ -314,7 +322,7 @@
         history.querySelector('h2').after(legend);
         if(c.variant==='wall'){
           const target=document.createElement('div');target.className='chart-block';
-          target.innerHTML='<div class="chart-title"><span>Room & target</span><div class="legend"><span><i></i>Room</span><span><i class="target-key"></i>Target</span>'+this._heatLegend(z)+'</div></div><div class="graph" data-chart="'+i+'-target-history"></div>';
+          target.innerHTML=this._temperatureHeading(z,'Room & target')+'<div class="graph" data-chart="'+i+'-target-history"></div>';
           legend.after(target);
         }
       });
@@ -584,10 +592,47 @@
     }
     _thinHistoryRow(row) {
       const a=row.a||row.attributes||{};
-      return {time:row.lu??Date.parse(row.last_updated||row.last_changed)/1000,state:row.s??row.state,
-        temperature:number(a.current_temperature),target:number(a.temperature),room_unit:a.controller_temperature_unit||'°C',
+      const time=row.lu??Date.parse(row.last_updated||row.last_changed)/1000,state=row.s??row.state;
+      const available=state!=='unknown'&&state!=='unavailable';
+      // Only room schedules selected by the controller drove the recorded target.
+      // Top-level plans can include pending or displaced alarms and schedules.
+      let preheat=null;
+      if(state==='heat'&&!['manual','away','boost','vacation'].includes(a.preset_mode)){
+        const plan=Object.values(a.rooms||{}).map(r=>r?.schedule)
+          .filter(p=>p?.active===true&&p.phase==='preheat'&&number(p.start??p.deadline)>time)
+          .sort((p,q)=>(p.start??p.deadline)-(q.start??q.deadline))[0];
+        if(plan)preheat={alarm:plan.binding_id==='morning_alarm',deadline:number(plan.start??plan.deadline)};
+        else if(a.control_reason==='Schedule preheat'&&!a.rooms)preheat={alarm:null,deadline:null};
+      }
+      return {time,state,preset:a.preset_mode,preheat,
+        temperature:available?number(a.current_temperature):null,target:available?number(a.temperature):null,room_unit:a.controller_temperature_unit||'°C',
         rooms:a.rooms?Object.fromEntries(Object.entries(a.rooms).filter(([id,data])=>!id.startsWith('_')&&data&&typeof data==='object')
           .map(([id,data])=>[id,{temperature:number(data.temperature),occupancy:number(data.occupancy)}])):null};
+    }
+    _temperatureSeries(zone) {
+      const rows=this._history[zone.entity]||[],unit=this._unit(zone);
+      const target=[],warmup=[];
+      let prior=null,previous=null;
+      for(const row of rows){
+        const {time,preheat,preset}=row;
+        // Do not extend an early start beyond its deadline if the next sample is late.
+        const deadline=previous?.preheat?.deadline;
+        if(deadline&&deadline<time){warmup.push([deadline,null]);prior=null;}
+        if(!preheat)prior=row.state==='heat'?row.target:null;
+        else if(!preset||previous?.preset!==preset||row.target===null)prior=null;
+        target.push([time,preheat?prior:row.target,!!preheat]);
+        warmup.push([time,preheat?row.target:null,preheat]);
+        previous=row;
+      }
+      const until=previous?.preheat?.deadline;
+      if(until&&until<=Date.now()/1000){warmup.push([until,null]);target.push([until,null]);}
+      const base={entityId:zone.entity,unit,step:true};
+      const series=[
+        {...base,points:this._series(zone.entity,'temperature'),name:'Room',color:'#6ff5df'},
+        {...base,points:target,name:'Target',color:'#ffd08a',dash:true,target:true}];
+      if(warmup.some(p=>p[1]!==null))series.push({...base,entityId:zone.ready_by||zone.entity,
+        name:'Preheat',points:warmup,color:preheatColor,preheat:true});
+      return series;
     }
     _roomSeries(zone,room,metric) {
       if(!room.dynamic)return this._series(room[metric]);
@@ -609,9 +654,16 @@
       return time-times[low-1]<=times[low]-time?times[low-1]:times[low];
     }
     _graphDetails(model,time) {
-      return model.series.map(s=>{
+      return model.series.flatMap(s=>{
         const sample=this._graphSample(s.points,time),value=sample?.[1]??null;
-        return {name:s.name,color:s.color,value,entityId:s.entityId,recordedAt:sample?.[0]??null,
+        const prior=s.target&&sample?.[2];
+        if((s.preheat||prior)&&value===null)return [];
+        let name=prior?'Prior target':s.name;
+        if(s.preheat){
+          const plan=sample[2];
+          if(plan.deadline)name=(plan.alarm?'Alarm':'Schedule')+' preheat by '+this._time(plan.deadline*1000);
+        }
+        return {name,color:s.color,value,preheat:s.preheat,entityId:s.entityId,recordedAt:sample?.[0]??null,
           text:value===null?'—':String(Number(value.toFixed(s.unit==='%'?1:2)))+s.unit};
       });
     }
@@ -644,9 +696,10 @@
       const heat=model.activity?this._graphSample(model.activity.points,state.time):null;
       const heatText=heat?.[1]===1?'On':heat?.[1]===0?'Off':'Unknown';
       tip.innerHTML='<div class="graph-tooltip-head"><time>'+esc(this._graphStamp(state.time))+'</time><button data-chart-clear aria-label="Clear graph selection" title="Clear selection">×</button></div>'+
-        rows.map(r=>'<button class="graph-tooltip-row info" data-entity="'+esc(r.entityId||'')+'"><span><i style="background:'+r.color+'"></i>'+esc(r.name)+'</span><b>'+esc(r.text)+'</b></button>').join('')+
+        rows.map(r=>'<button class="graph-tooltip-row info'+(r.preheat?' preheat-row':'')+'" data-entity="'+esc(r.entityId||'')+'"><span><i style="background:'+r.color+'"></i>'+esc(r.name)+'</span><b>'+esc(r.text)+'</b></button>').join('')+
         (model.activity?'<button class="graph-tooltip-row info heat-row '+(heatText==='On'?'on':'')+'" data-entity="'+esc(model.activity.entityId)+'"><span><i></i>'+esc(model.activity.name)+'</span><b>'+heatText+'</b></button>':'');
       tip.hidden=false;tip.classList.toggle('pinned',state.pinned);
+      tip.classList.toggle('preheating',rows.some(r=>r.preheat));
       const tipWidth=tip.offsetWidth||190;
       tip.style.left=Math.max(4,Math.min(model.width-tipWidth-4,x+12+tipWidth>model.width?x-tipWidth-12:x+12))+'px';
       node.setAttribute('aria-valuenow',String(state.time));
@@ -698,8 +751,10 @@
     }
     _chart(node,series,occupancy=false,relay,furnace) {
       if(!node||node.closest('[hidden]'))return;
-      const width=Math.max(250,node.clientWidth||400),height=node.clientHeight||132;
+      const width=Math.max(40,node.clientWidth||400),height=node.clientHeight||132;
       const left=30,right=7,top=10,bottom=21,w=width-left-right,h=height-top-bottom,end=Date.now()/1000,start=end-this._hours*3600;
+      const key=node.previousElementSibling?.querySelector('[data-preheat-key]');
+      if(key)key.hidden=!series.some(s=>s.preheat&&s.points.some(([t,v],i,points)=>v!==null&&t<end&&(points[i+1]?.[0]??end)>start));
       const values=series.flatMap(s=>s.points.filter(p=>p[1]!==null).map(p=>p[1]));
       if(!values.length){this._graphModels.delete(node);node.innerHTML='<div class="empty">No history yet</div>';node.tabIndex=-1;node.removeAttribute('role');return;}
       let min=occupancy?0:Math.floor((Math.min(...values)-.5)*2)/2,max=occupancy?100:Math.ceil((Math.max(...values)+.5)*2)/2;
@@ -718,17 +773,22 @@
         svg+='<line x1="'+left+'" y1="'+py+'" x2="'+(width-right)+'" y2="'+py+'" stroke="#314044" stroke-width="1" shape-rendering="crispEdges"/><text x="'+(left-6)+'" y="'+(py+3)+'" text-anchor="end">'+(occupancy?Math.round(value):Number(value.toFixed(1)))+'</text>';
       }
       series.forEach(s=>{
-        let path='',connected=false,previous=null;
+        let path='',markers='',connected=false,previous=null;
         for(const [time,value] of s.points){
-          if(value===null){connected=false;previous=null;continue;}
+          if(value===null){
+            if(connected&&s.step)path+='H'+Math.round(x(time));
+            connected=false;previous=null;continue;
+          }
           const snap=v=>Math.round(v);
           const px=snap(x(time)),py=snap(y(value));
+          if(s.preheat&&!connected&&time>start&&time<=end)
+            markers+='<path class="preheat-start" fill="'+s.color+'" d="M'+px+','+(py-4)+'l4,4 -4,4 -4,-4Z"/>';
           if(!connected){path+='M'+px.toFixed(2)+','+py.toFixed(2);connected=true;}
           else path+=(s.step?'H'+px.toFixed(2)+'V'+py.toFixed(2):'L'+px.toFixed(2)+','+py.toFixed(2));
           previous=value;
         }
         if(connected&&previous!==null)path+='H'+x(end).toFixed(2);
-        svg+='<path class="plot-line" d="'+path+'" fill="none" stroke="'+s.color+'" stroke-width="'+(s.dash?1.5:2)+'" stroke-linejoin="round" vector-effect="non-scaling-stroke"'+(s.step&&!s.dash?' shape-rendering="crispEdges"':'')+(s.dash?' stroke-dasharray="6 4"':'')+'/>';
+        svg+='<path class="plot-line'+(s.preheat?' preheat-line':'')+'" d="'+path+'" fill="none" stroke="'+s.color+'" stroke-width="'+(s.dash?1.5:2)+'" stroke-linejoin="round" vector-effect="non-scaling-stroke"'+(s.step&&!s.dash?' shape-rendering="crispEdges"':'')+(s.dash?' stroke-dasharray="6 4"':'')+'/>'+markers;
       });
       for(let i=0;i<3;i++){
         const stamp=start+(end-start)*i/2;
@@ -752,12 +812,9 @@
     _drawAll() {
       if(!this._config||!this._hass)return;
       this._config.zones.forEach((z,i)=>{
-        this._chart(this._query('[data-chart="'+i+'-temperature"]'),[
-          {entityId:z.entity,points:this._series(z.entity,'temperature'),name:'Room',unit:this._unit(z),color:'#6ff5df',step:true},
-          {entityId:z.entity,points:this._series(z.entity,'target'),name:'Target',unit:this._unit(z),color:'#ffd08a',step:true,dash:true}],false,z.relay,this._config.furnace);
-        this._chart(this._query('[data-chart="'+i+'-target-history"]'),[
-          {entityId:z.entity,points:this._series(z.entity,'temperature'),name:'Room',unit:this._unit(z),color:'#6ff5df',step:true},
-          {entityId:z.entity,points:this._series(z.entity,'target'),name:'Target',unit:this._unit(z),color:'#ffd08a',step:true,dash:true}],false,z.relay,this._config.furnace);
+        const temperatures=this._temperatureSeries(z);
+        this._chart(this._query('[data-chart="'+i+'-temperature"]'),temperatures,false,z.relay,this._config.furnace);
+        this._chart(this._query('[data-chart="'+i+'-target-history"]'),temperatures,false,z.relay,this._config.furnace);
         this._chart(this._query('[data-chart="'+i+'-rooms"]'),this._rooms(z).map((r,j)=>({entityId:r.temperature||z.entity,points:this._roomSeries(z,r,'temperature'),name:r.name,unit:this._unit(z),color:roomColors[j%roomColors.length],step:true})),false,z.relay,this._config.furnace);
         this._chart(this._query('[data-chart="'+i+'-occupancy"]'),this._rooms(z).map((r,j)=>({entityId:r.occupancy||z.entity,points:this._roomSeries(z,r,'occupancy'),name:r.name,unit:'%',color:roomColors[j%roomColors.length],step:false})),true);
       });
