@@ -48,6 +48,7 @@
       this._history={}; this._historyLast=0; this._historyRange=0; this._historyBusy=false; this._runtime=[]; this._lastRefs=[];
       this._graphModels=new WeakMap(); this._graphSelections=new WeakMap(); this._graphBound=new WeakSet();
       this._roomCatalog=new Map();
+      this._setpoints=new Map();
     }
     setConfig(config) {
       const layout=config.layout||({tablet:'full',wall:'medium',summary:'compact'}[config.variant])||this.constructor.defaultLayout;
@@ -94,6 +95,7 @@
         const selectedEntity=previous[this._zone]?.entity;
         const view=this._captureView();
         this._config.zones=zones;
+        for(const id of this._setpoints.keys())if(!zones.some(z=>z.entity===id))this._clearSetpoint(id);
         this._zone=Math.max(0,zones.findIndex(z=>z.entity===(selectedEntity||this._options.initial_entity)));
         this._catalogAt=Date.now();this._catalogError=false;
         for(const id of this._roomCatalog.keys())if(!zones.some(z=>z.entity===id))this._roomCatalog.delete(id);
@@ -305,6 +307,7 @@
         '<div data-catalog-status role="status"></div><div class="notice" role="status" aria-live="polite"></div><footer class="footer"><button class="info" data-global-more="power" data-footer>—</button><a href="/comfort-sense">'+icon('tune-variant')+'Settings</a></footer></div></ha-card>';
       this.shadowRoot.addEventListener('click',this._clickHandler ||= event=>this._click(event));
       this.shadowRoot.addEventListener('change',this._changeHandler ||= event=>this._change(event));
+      for(const target of this._all('[data-target]'))target.setAttribute('aria-live','polite');
       if(c.single){
         const wrap=this._query('.wrap'),navigation=this._query('.navigation');
         wrap.insertBefore(navigation,this._query('[data-catalog-status]'));
@@ -427,7 +430,8 @@
         const minimum=number(a.minimum_occupancy_minutes)??this._value(z.minimum_occupancy),occupancySetting=this._query('[data-occupancy-setting="'+i+'"]');
         if(occupancySetting){occupancySetting.hidden=minimum===null;occupancySetting.dataset.entity=z.minimum_occupancy||z.entity;occupancySetting.textContent='Auto minimum · '+minimum+' min in '+this._reactionMinutes(i)+' min';}
         this._text('[data-reaction="'+i+'"]','Last '+this._reactionMinutes(i)+' min · %'+(minimum===null?'':' · '+minimum+' min minimum'));
-        const measured=valid?number(a.current_temperature):null,target=valid?number(a.temperature):null,u=this._unit(z);
+        const pending=this._pendingSetpoint(z);
+        const measured=valid?number(a.current_temperature):null,target=pending?.target??(valid?number(a.temperature):null),u=this._unit(z);
         const reading=this._query('[data-reading="'+i+'"]');
         const parts=this._fmt(measured).split('.');
         const markup=esc(parts[0])+(parts[1]?'<span class="decimal">.'+esc(parts[1])+'</span>':'')+'<span class="unit">'+esc(u)+'</span>';
@@ -450,9 +454,9 @@
         this._all('[data-action="preset"][data-index="'+i+'"]').forEach(b=>{b.classList.toggle('active',b.dataset.preset===shownPreset);b.setAttribute('aria-pressed',String(b.dataset.preset===shownPreset));b.disabled=!valid;});
         const until=a.manual_hold_until;
         const hold=until? 'Hold · '+this._time(typeof until==='number'?until*1000:until):autoAway?'Auto Away':names[shownPreset] || '';
-        const alarm=this._alarmContext(state);
-        this._text('[data-hold="'+i+'"]',alarm?.detail||hold);
-        this._text('[data-target-label="'+i+'"]',alarm?.label||'Set to');
+        const alarm=pending?null:this._alarmContext(state);
+        this._text('[data-hold="'+i+'"]',pending?'':alarm?.detail||hold);
+        this._text('[data-target-label="'+i+'"]',pending?'Setting…':alarm?.label||'Set to');
         this._query('[data-target-box="'+i+'"]')?.classList.toggle('alarm-active',!!alarm);
         const alarmIcon=this._query('[data-alarm-icon="'+i+'"]');if(alarmIcon)alarmIcon.hidden=!alarm;
         this._all('[data-action="minus"][data-index="'+i+'"],[data-action="plus"][data-index="'+i+'"]').forEach(b=>b.disabled=!valid||target===null);
@@ -491,8 +495,72 @@
         this._all('[data-action="ac-mode"][data-ac="'+i+'"]').forEach(b=>{b.hidden=ok&&!s.attributes.hvac_modes?.includes(b.dataset.mode);});
       });
     }
+    _clearSetpoint(id) {
+      const pending=this._setpoints.get(id);
+      if(!pending)return;
+      clearTimeout(pending.timer);
+      this._setpoints.delete(id);
+    }
+    _pendingSetpoint(zone) {
+      const id=zone.entity,pending=this._setpoints.get(id);
+      if(!pending)return;
+      const state=this._state(id),actual=number(state?.attributes.temperature);
+      // Old snapshots and intermediate replies can arrive between taps. A different
+      // target, mode or unit from elsewhere supersedes any unsent adjustment.
+      if(state?.state!==pending.mode||this._unit(zone)!==pending.unit||!pending.expected.has(actual)
+          ||(actual===pending.target&&actual===pending.sent&&state!==pending.snapshot)){
+        this._clearSetpoint(id);
+        return;
+      }
+      return pending;
+    }
+    async _stepSetpoint(zone,direction) {
+      const id=zone.entity,state=this._state(id),reported=number(state?.attributes.temperature);
+      if(reported===null||['unknown','unavailable'].includes(state.state))return;
+      const unit=this._unit(zone),a=state.attributes;
+      const pending=this._pendingSetpoint(zone)||{
+        target:reported,unit,mode:state.state,expected:new Set([reported])
+      };
+      const next=pending.target+direction*(unit==='°F'?1:.5);
+      const target=Math.round(Math.min(number(a.max_temp)??Infinity,Math.max(number(a.min_temp)??-Infinity,next))*10)/10;
+      if(target===pending.target)return;
+      pending.target=target;
+      this._setpoints.set(id,pending);
+      this._text('.notice','');
+      this._update(true);
+      // Send the first tap immediately. While HA is processing it, keep only
+      // the latest desired temperature for this thermostat.
+      if(pending.busy)return;
+      pending.busy=true;
+      const fail=message=>{
+        if(this._setpoints.get(id)!==pending)return;
+        this._clearSetpoint(id);
+        this._text('.notice',message);
+        this._update(true);
+      };
+      try{
+        do{
+          pending.sent=pending.target;
+          pending.snapshot=this._state(id);
+          pending.expected.add(pending.sent);
+          clearTimeout(pending.timer);
+          pending.timer=setTimeout(()=>fail('Temperature unconfirmed. Check the current setting.'),10000);
+          await this._hass.callService('climate','set_temperature',{entity_id:id,temperature:pending.sent});
+        }while(this._pendingSetpoint(zone)===pending&&pending.sent!==pending.target);
+      }catch(error){
+        fail('Couldn’t set temperature. Try again.');
+        console.error('Comfort Sense temperature update failed',error);
+      }finally{
+        pending.busy=false;
+        this._update(true);
+      }
+    }
     async _service(domain,action,data,node) {
       if(!this._hass)return;
+      if(domain==='climate'&&this._setpoints.has(data.entity_id)){
+        this._clearSetpoint(data.entity_id);
+        this._update(true);
+      }
       const previous=node?.disabled;if(node)node.disabled=true;
       this._text('.notice','');
       try { await this._hass.callService(domain,action,data); }
@@ -532,15 +600,12 @@
       if(b.dataset.zoneTab!==undefined){this._zone=Number(b.dataset.zoneTab);this._showPage();return;}
       if(b.dataset.range){this._hours=Number(b.dataset.range);this._showPage();this._fetchHistory();return;}
       const action=b.dataset.action;if(!action)return;
-      const z=this._config.zones[Number(b.dataset.index)],a=z?this._state(z.entity)?.attributes:{};
+      const z=this._config.zones[Number(b.dataset.index)];
       if(action==='more'){this._more(z.entity);return;}
       if(action==='power'){await this._service('climate','set_hvac_mode',{entity_id:z.entity,hvac_mode:this._state(z.entity).state==='heat'?'off':'heat'},b);return;}
       if(action==='preset'){await this._service('climate','set_preset_mode',{entity_id:z.entity,preset_mode:b.dataset.preset},b);return;}
       if(action==='plus'||action==='minus'){
-        const current=number(a.temperature);if(current===null)return;
-        const step=this._unit(z)==='°F'?1:.5;
-        const temperature=Math.round(Math.min(number(a.max_temp)??35,Math.max(number(a.min_temp)??5,current+(action==='plus'?step:-step)))*10)/10;
-        await this._service('climate','set_temperature',{entity_id:z.entity,temperature},b);return;
+        return this._stepSetpoint(z,action==='plus'?1:-1);
       }
       if(action.startsWith('ac-')){
         const ac=this._config.cooling[Number(b.dataset.ac)],s=this._state(ac.entity);

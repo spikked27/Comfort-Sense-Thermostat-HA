@@ -79,6 +79,37 @@ const root=path.resolve(__dirname,'..');
     for(const [selector,entity] of expected){await page.locator(selector).first().click();assert.equal(await page.evaluate(()=>more.at(-1).entity),entity);}
     assert.deepEqual(await page.evaluate(()=>more.map(x=>[x.bubbles,x.composed]).every(x=>x.every(Boolean))),true);
     assert.equal(await page.evaluate(()=>calls.length),0,'Readings must never change equipment');
+    // Hold the first service call open through three real clicks and a live refresh.
+    await page.evaluate(()=>{
+      window.send=h.callService;
+      h.callService=(...args)=>{
+        send(...args);
+        if(calls.length===1)return new Promise(resolve=>{window.ack=resolve;});
+      };
+      window.reportTarget=temperature=>{
+        const s=h.states['climate.upper'];
+        h.states['climate.upper']={...s,attributes:{...s.attributes,temperature}};
+        card.hass=h;
+      };
+    });
+    const lowerButton=page.locator('[data-action="minus"][data-index="0"]');
+    const targetValue=page.locator('[data-target="0"]');
+    for(const value of ['67°','66°','65°']){
+      await lowerButton.click();
+      assert.equal(await targetValue.textContent(),value);
+      assert.equal(await lowerButton.isEnabled(),true);
+      assert.equal(await page.locator('[data-target-label="0"]').textContent(),'Setting…');
+    }
+    await page.evaluate(()=>{reportTarget(68);reportTarget(67);});
+    assert.equal(await targetValue.textContent(),'65°');
+    assert.equal(await page.locator('[data-target="1"]').textContent(),'64.4°');
+    assert.equal(await page.evaluate(()=>calls.length),1);
+    await page.evaluate(()=>ack());
+    assert.deepEqual(await page.evaluate(()=>calls.map(c=>c[2].temperature)),[67,65]);
+    await page.evaluate(()=>reportTarget(65));
+    assert.equal(await page.locator('[data-target-label="0"]').textContent(),'Set to');
+    assert.equal(await lowerButton.evaluate(b=>b.getRootNode().activeElement===b),true);
+    await page.evaluate(()=>{h.callService=send;reportTarget(68);});
     await page.locator('[data-action="plus"][data-index="0"]').click();
     assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['climate','set_temperature',{entity_id:'climate.upper',temperature:69}]);
     await page.locator('[data-action="preset"][data-index="0"][data-preset="away"]').click();
