@@ -94,8 +94,10 @@ it is not yet included in the default HACS catalog.
 ## Everyday use
 
 **Dashboard cards are included.** Choose **Comfort Sense · Full, Medium, or Compact**
-in the native card picker. Rooms and sensors follow the integration automatically;
-tap readings for Home Assistant's More Info dialog. [Cards and previews →](docs/DASHBOARD.md)
+in the native card picker. Rooms and sensors follow the integration automatically.
+Tap **−** or **+** to see the requested target immediately. **Setting…** stays
+visible until Home Assistant confirms it. Tap readings for Home Assistant's
+More Info dialog. [Cards and previews →](docs/DASHBOARD.md)
 
 On the [temperature graph](docs/DASHBOARD.md#reading-a-warm-up), purple shows
 preheating, amber dashes show the regular target, and orange shading shows

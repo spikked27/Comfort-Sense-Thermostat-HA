@@ -27,6 +27,14 @@ and its history legends. An unavailable sensor retains its place and shows
 Offline. Changing readings does not reset the selected page, focused control,
 or pinned graph reading.
 
+Tap **−** or **+** to adjust the heating target by 1°F or 0.5°C. Each tap
+updates the number immediately. **Setting…** means Home Assistant has yet to
+confirm the new target. Keep tapping to adjust it further. While a request is
+in progress, the card collects those taps and sends the final value next.
+If the request fails or goes unconfirmed for 10 seconds, the card shows the
+reported target and a message. The heating indicator still follows the relay,
+which may stay on until its minimum run time ends.
+
 Every size also shows forthcoming alarm warm-up: the alarm time, selected room or
 average, wake-up target, and estimated heating start. **At target now** means the
 selected source currently needs no early heat. Off, Shadow, and temporary

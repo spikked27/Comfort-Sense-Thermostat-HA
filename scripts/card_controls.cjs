@@ -6,6 +6,7 @@ const path=require('node:path');
 
 const definitions=new Map();
 const context={
+  setTimeout:(fn,ms)=>({fn,ms}),clearTimeout:timer=>{if(timer)timer.cancelled=true;},
   HTMLElement:class{attachShadow(){this.shadowRoot={};}dispatchEvent(event){this.lastEvent=event;}},
   customElements:{get:name=>definitions.get(name),define:(name,value)=>definitions.set(name,value)},
   window:{},console,CustomEvent:class{constructor(type,options){this.type=type;Object.assign(this,options);}}
@@ -161,6 +162,80 @@ test('setpoint stays within thermostat limits and supports Celsius',async()=>{
   await click('plus');assert.equal(calls.at(-1).data.temperature,80.6);
   Object.assign(card._hass.states['climate.upstairs'].attributes,{temperature:20,temperature_unit:'°C',min_temp:5,max_temp:27});
   await click('minus');assert.equal(calls.at(-1).data.temperature,19.5);
+});
+function slowThermostat(){
+  const f=fixture(),{card,calls}=f,zone=card._config.zones[0];
+  const send=card._hass.callService;
+  let release;
+  card._hass.callService=(...args)=>{
+    send(...args);
+    if(calls.length===1)return new Promise(resolve=>{release=resolve;});
+  };
+  const pending=()=>card._pendingSetpoint(zone);
+  function report(temperature,state='heat'){
+    const previous=card._hass.states[zone.entity];
+    card._hass.states[zone.entity]={state,attributes:{...previous.attributes,temperature}};
+    return pending();
+  }
+  return {...f,release:()=>release(),report,pending};
+}
+test('rapid taps accumulate per thermostat and skip obsolete intermediate writes',async()=>{
+  const {card,click,calls,release,report,pending}=slowThermostat();
+  const run=click('minus');
+  assert.equal(pending().target,69);
+  await click('minus');await click('minus');
+  assert.equal(report(70).target,67);
+  assert.equal(report(69).target,67);
+  assert.equal(calls.length,1);
+  card._config.zones.push({entity:'climate.other'});
+  card._hass.states['climate.other']={state:'heat',attributes:{temperature:64,temperature_unit:'°F'}};
+  await click('plus',{index:'1'});
+  assert.equal(calls[1].data.entity_id,'climate.other');
+  release();await run;
+  assert.deepEqual(calls.map(c=>c.data.temperature),[69,65,67]);
+  assert.equal(report(67),undefined);
+  assert.equal(card._setpoints.get('climate.other').target,65);
+});
+test('late HA state events and a reversal use the latest requested value',async()=>{
+  const {click,calls,release,report,pending}=slowThermostat();
+  const run=click('minus');
+  await click('minus');await click('plus');await click('plus');
+  release();await run;
+  assert.deepEqual(calls.map(c=>c.data.temperature),[69,70]);
+  assert.equal(pending().target,70);
+  assert.equal(report(69).target,70);
+  assert.equal(report(70),undefined);
+});
+test('a preset, power, external change or unavailable state cancels unsent taps',async()=>{
+  for(const action of ['preset','power','external','unavailable']){
+    const {click,calls,release,report,pending}=slowThermostat();
+    const run=click('minus');await click('minus');
+    if(action==='external')report(65);
+    else if(action==='unavailable')report(70,'unavailable');
+    else await click(action,{preset:'sleep'});
+    release();await run;
+    assert.equal(pending(),undefined);
+    assert.equal(calls.filter(c=>c.service==='set_temperature').length,1);
+  }
+});
+test('timeouts retire pending commands and late replies cannot revive them',async()=>{
+  const {click,calls,release,pending,messages}=slowThermostat();
+  const run=click('minus');await click('minus');
+  pending().timer.fn();
+  assert.equal(pending(),undefined);
+  assert.match(messages.at(-1),/unconfirmed/);
+  release();await run;
+  assert.equal(calls.length,1);
+});
+test('a rejected setpoint returns to HA state and the next tap works',async()=>{
+  const {card,click,calls,messages}=fixture(),send=card._hass.callService;
+  card._hass.callService=async()=>{throw new Error('offline');};
+  await click('minus');
+  assert.equal(card._setpoints.size,0);
+  assert.match(messages.at(-1),/Couldn’t set temperature/);
+  card._hass.callService=send;
+  await click('plus');
+  assert.equal(calls[0].data.temperature,71);
 });
 test('preset and power buttons use the native HA climate actions',async()=>{
   const {card,calls,click}=fixture();

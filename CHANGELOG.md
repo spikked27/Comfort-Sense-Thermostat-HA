@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.8a4
+
+- The heating target on Full, Medium and Compact cards responds to each + or − tap immediately. **Setting…** appears until Home Assistant confirms the change.
+- Keep tapping while a request is in progress. The card sends the latest target next, independently for each thermostat. Failed or unconfirmed changes return to the reported temperature with a message.
+- Refresh your dashboard after updating. This change leaves presets, manual hold duration, PID learning and minimum relay times unchanged.
+
 ## 0.9.8a3
 
 - Distinguish Ready by preheating from ordinary target changes on the temperature graphs. A purple line with a diamond shows the temporary heating goal. Amber dashes keep the previous target visible when recorded.
