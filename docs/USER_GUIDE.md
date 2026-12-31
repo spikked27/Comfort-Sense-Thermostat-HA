@@ -20,7 +20,9 @@ In **Comfort Sense → Rooms**, select the original temperature sensors. **Tempe
 | **Average** | Every valid reading should contribute equally. |
 | **Median** | At least three devices report and one sometimes reads too high or low. With two, the result equals Average. Existing multi-sensor rooms keep this setting when upgrading. |
 
-If the sensors stay at least 2.7°F (1.5°C) apart for 30 minutes, check their placement or compare them side by side. Adaptive cannot determine which thermometer is calibrated correctly. The room uses the remaining valid inputs during an outage. Learning pauses for incomplete readings. A room with one valid sensor uses its value directly.
+Sensors at different heights can read different temperatures by design. With two sensors, Adaptive uses their equal-weight mean as its reference and follows changes from the quicker device. **Rooms** shows the unfiltered reference and the spread between the warmest and coolest readings. A persistent difference is informational. Comfort Sense leaves both calibrations alone.
+
+The room uses the remaining valid inputs during an outage. Learning pauses for incomplete readings. A room with one valid sensor uses its value directly.
 
 **Learning** compares raw and adaptive prediction error on paired data when both fits can be scored. A lower number means the model predicted the rate of temperature change more accurately. It does not measure thermometer accuracy or guarantee smaller setpoint errors.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.9a2
+
+- **Rooms** shows the raw mean or median and the spread between sensors. Temperature differences across a room or between heights are informational. They no longer trigger a persistent warning on Overview.
+- With two thermometers, Adaptive keeps their equal-weight midpoint as its reference. The faster thermometer helps track changes. The controller leaves both sensors' calibration intact.
+- Includes the Adaptive, Average and Median choices, paired prediction scores and earlier heating response from 0.9.9a1. Restart Home Assistant and refresh the console after updating.
+
 ## 0.9.9a1
 
 - Select multiple temperature sensors in **Comfort Sense → Rooms**. New rooms use Adaptive to follow faster changes and soften delayed sensor jumps. Average and Median are available. Existing multi-sensor rooms keep Median on upgrade.

@@ -11,6 +11,15 @@ from comfort_sense_test.control import Relay
 
 
 class TemperatureTests(TestCase):
+    def test_equal_and_opposite_height_offsets_leave_estimate_unchanged(self):
+        level, split = RoomBlend(), RoomBlend()
+        for i in range(145):
+            a, b = 21-.025*(i//3), 21-.25*(i//30)
+            self.assertAlmostEqual(level.update(i*30,dict(a=a,b=b),"adaptive"),
+                                   split.update(i*30,dict(a=a+1.5,b=b-1.5),"adaptive"))
+        self.assertEqual(split.leader, "a")
+        self.assertTrue(split.detail["persistent_difference"])
+
     def test_modes_and_outlier(self):
         for method,want in [('median',20),('average',23),('adaptive',20)]:
             b=RoomBlend()

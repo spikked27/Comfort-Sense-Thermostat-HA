@@ -888,16 +888,23 @@ class ComfortSensePanel extends HTMLElement {
         calculation.hidden = room.temperature_sensors.length < 2;
         const info = live?.temperature_input;
         const method = room.temperature_calculation || "adaptive";
-        const hint = {adaptive:"Follows faster changes and smooths jumps from slower sensors.",
+        const hint = {adaptive:room.temperature_sensors.length === 2
+          ? "Both sensors count equally. Faster readings help track changes."
+          : "Tracks changes around the middle reading and smooths delayed updates.",
           average:"Gives each available reading equal weight.",median:"Uses the middle reading to limit outliers."};
         const notes = [hint[method]];
         if (info?.method === method && !this.dirty) {
           if (info.available < info.configured) notes.push(`${info.available} of ${info.configured} reporting.`);
+          if (info.available > 1 && Number.isFinite(info.spread_c) && Number.isFinite(info.reference_c)) {
+            const scale = this.data.unit === "°F" ? 1.8 : 1;
+            const reference = info.reference_c * scale + (scale === 1 ? 0 : 32);
+            const label = info.available === 2 || method === "average" ? "Mean" : "Median";
+            notes.push(`${label} ${this.temp(reference)}${this.data.unit} · Spread ${this.temp(info.spread_c * scale)}${this.data.unit}`);
+          }
           if (info.trend_sensor) {
             const sensor = this.data.entities.find(s => s.entity_id === info.trend_sensor);
             notes.push("Trend from " + (sensor?.name || info.trend_sensor) + ".");
           }
-          if (info.persistent_difference) notes.push(`Sensors differ by ${(info.spread_c*(this.data.unit==="°F"?1.8:1)).toFixed(1)}${this.data.unit}. Check placement.`);
         }
         calculation.querySelector("[data-blend-note]").textContent = notes.join(" ");
       }

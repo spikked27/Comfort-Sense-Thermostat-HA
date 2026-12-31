@@ -420,6 +420,16 @@ const assert = require("node:assert/strict");
   assert.equal(saved.config.rooms[0].id, "bedroom");
   assert.equal(saved.config.rooms[0].temperature_calculation,"adaptive");
   assert.equal(saved.config.rooms[0].temperature_sensors.includes("sensor.new_room"), true);
+  await page.locator("comfort-sense-panel").evaluate(async el => {
+    window.consoleData.entries[0].rooms[0].temperature_input = {
+      method:"adaptive", configured:2, available:2, reference_c:20, spread_c:2,
+      persistent_difference:true, trend_sensor:"sensor.new_room"
+    };
+    await el.load(true);
+  });
+  const blendNote = await page.locator('[data-blend-note="0"]').textContent();
+  assert.match(blendNote, /Mean 68°F · Spread 3.6°F/);
+  assert.doesNotMatch(blendNote, /check placement|disagree/i);
   await openPage("Presets");
   await openFold("guest-mode");
   const guestRoom = page.locator('[data-field="guest_room"]');
