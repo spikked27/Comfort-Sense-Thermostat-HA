@@ -327,6 +327,64 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.r.manual_active())
         self.assertEqual(self.r.target_temperature,presets["sleep_temperature"])
 
+    async def test_hourly_fit_during_room_or_group_trial_keeps_only_its_models(self):
+        from unittest.mock import patch
+        r=self.r
+        r.config["shadow"]=False
+        r.last_tick=now=self.now.timestamp()
+        old=runtime.ThermalModel(2,.04,.1,1500,.16,.6,now-7200,500)
+        new=runtime.replace(old,heat_rate=2.2,fitted_at=now)
+        for rid in r.pids:
+            r.models[rid]=old
+            r.applied[rid]=old.fitted_at
+            r.samples[rid].append(runtime.Sample(now,20,5,1))
+        a=r.adaptation["a"]
+        a._trial={"gains":old.gains(),"scale":1.0,"score":.3}
+        with patch.object(runtime,"identify",return_value=(new,"Accepted")):
+            await r.fit()
+            self.assertIs(r.models["a"],old)
+            self.assertTrue(a.evaluating)
+            self.assertIs(r.models["b"],new)
+            self.assertIs(r.models["_average"],new)
+            r.group_adaptation_members=("a","b")
+            r.group_adaptation._trial=dict(a._trial)
+            a.pause()
+            r.models["b"]=old
+            await r.fit()
+            self.assertIs(r.models["a"],old)
+            self.assertIs(r.models["b"],old)
+            r.group_adaptation.pause()
+            await r.fit()
+            self.assertIs(r.models["a"],new)
+
+    async def test_first_model_and_refit_preserve_real_integral_and_minimum_off(self):
+        from unittest.mock import patch
+        r=self.r
+        r.config["shadow"]=False
+        r.mode="heat"
+        r.source="a"
+        r.last_early_fit=self.now.timestamp()
+        self.set("sensor.a","20.4","°C")
+        await r.tick()
+        pid=r.pids["a"]
+        prior=pid.integral
+        model=runtime.ThermalModel(2.1,.045,.12,1500,.1,.7,self.now.timestamp(),600)
+        with patch.object(runtime,"identify",return_value=(model,"Accepted")):
+            await r.fit()
+        self.assertAlmostEqual(pid.integral,prior)
+        self.assertLess(pid.transfer,0)
+        self.advance(30)
+        await r.tick()
+        self.assertGreater(pid.integral,prior)
+        self.assertFalse(r.proposed)
+        self.assertGreater(pid.terms["transfer_hold_seconds"],0)
+        self.assertEqual(r.control_diagnostics()["terms"]["gain_transfer"],pid.transfer)
+        self.advance(30)
+        self.set("sensor.a","24","°C")
+        await r.tick()
+        self.assertFalse(r.proposed)
+        self.assertEqual(pid.transfer,0)
+
     async def test_average_baseline_only_for_unlearned_cold_auto_room(self):
         r=self.r
         r.mode="heat";r.source="a";r.config["shadow"]=False

@@ -298,6 +298,16 @@ class Runtime:
             return self.adaptation[rid].gains or self.model(rid, now).gains(self.config["pwm_seconds"])
         return self.fallback_gains(plant, now)
 
+    def transfer_delay(self, delay):
+        """Use the effective delay of the automatic PI recommendation."""
+        return max(300, delay, self.config["pwm_seconds"]/2)
+
+    def trial_in_progress(self, rid):
+        """Freeze only the model(s) supporting a live feedback comparison."""
+        return self.model(rid, self.last_tick) is not None and (
+            self.adaptation[rid].evaluating or
+            (self.group_adaptation.evaluating and rid in self.group_adaptation_members))
+
     def observe_adaptation(self, now, forced):
         """Only the controller actually driving this relay earns tracking evidence."""
         key, pid, members = self.primary_controller()
@@ -306,7 +316,7 @@ class Runtime:
                 rollback = adaptive.pause()
                 if rollback and next(p for p in self.plants if p["id"] == rid)["tuning_mode"] == "auto" and (
                     self.model(rid, now) or self.early_response(rid, now)):
-                    self.pids[rid].tune(*rollback)
+                    self.pids[rid].tune(*rollback, transfer_delay=0)
         if key != "_group":
             self.group_adaptation.pause()
         if pid is None:
@@ -316,6 +326,9 @@ class Runtime:
         eligible = (not forced and not self.config["shadow"] and self.mode == "heat" and self.outdoor is not None
             and self.reason in ("Room control", "Away average", "Scheduled comfort", "Manual hold")
             and bool(plants) and all(p["tuning_mode"] == "auto" for p in plants) and all(models))
+        if ((key == AVERAGE and len(members) != len(self.rooms))
+                or any(self.room_data[rid].get("excluded_sensors") for rid in members)):
+            eligible = False
         if any(self.solar.control_feature(p['id'])>.02 and not getattr(m,'solar_rate',0) for p,m in zip(plants,models)):
             eligible=False  # do not retune heater authority around unmodelled sun
         if any(any(level < 0 or level > .02 for level in self.heat_sources.features(p["id"])) for p in plants):
@@ -335,12 +348,14 @@ class Runtime:
             if adaptive.gains is None:
                 adaptive.gains = current
                 adaptive.last_change = now
+        delay = max((m.delay for m in models if m), default=600)
         gains = adaptive.observe(now, self.current_temperature, self.target_temperature, self.actual, self.duty,
-            max((m.delay for m in models if m), default=600), self.config["pwm_seconds"], current,
+            delay, self.config["pwm_seconds"], current,
             eligible=eligible, feedback=self.proposed == self.actual,
             adjustable=all(self.model(p["id"], now) for p in plants), outdoor=self.outdoor)
         if gains and plants and all(models) and all(p["tuning_mode"] == "auto" for p in plants):
-            pid.tune(*gains)
+            pid.tune(*gains, transfer_delay=self.transfer_delay(delay) if adaptive.evaluating else 0,
+                     trial=adaptive.evaluating)
             if key == "_group":
                 self.group_data["gains"] = dict(zip(("kp", "ki", "kd"), gains))
             else:
@@ -423,11 +438,14 @@ class Runtime:
     def restore_control_memory(self,key,pid,members,temperature,target,now,allowed):
         if self.pending_pid_memory is None or not allowed or not self.memory_inputs_ready(now):
             return
-        bias,status=recovered_bias(self.pending_pid_memory,self.memory_context(key,pid,members,temperature,target,now))
+        saved=self.pending_pid_memory
+        bias,status=recovered_bias(saved,self.memory_context(key,pid,members,temperature,target,now))
         self.memory_restore_status=status
         self.pending_pid_memory=None
         if bias is not None:
             pid.integral=bias
+            if saved["target"] == target:
+                pid.restore_transfer(saved.get("gain_transfer"), now-saved["time"], target)
 
     def memory_inputs_ready(self,now):
         """Defer validation while startup entities reconnect, without extending age."""
@@ -481,6 +499,8 @@ class Runtime:
         if not context["fresh"]:
             return None
         context["integral"]=max(-MAX_BIAS,min(MAX_BIAS,pid.integral))
+        if pid.transfer:
+            context["gain_transfer"]=pid.transfer_state()
         return context
 
     def limiting_condition(self):
@@ -941,15 +961,16 @@ class Runtime:
                 if row["temperature"] is None:
                     pid.previous = None
                     pid.derivative = pid.integral = 0
+                    pid.transfer = 0
                     pid.terms={"active":False,"limit":"input unavailable"}
                     row["duty"] = 0
                     continue
                 model = self.model(rid, now)
                 if not model and rid in self.applied:
-                    pid.tune(*self.fallback_gains(room, now))
+                    pid.tune(*self.fallback_gains(room, now), transfer_delay=0)
                     self.applied.pop(rid)
                 elif not model and rid in self.early_gains and not self.early_response(rid,now):
-                    pid.tune(*self.fallback_gains(room,now))
+                    pid.tune(*self.fallback_gains(room,now), transfer_delay=0)
                     self.early_gains.pop(rid,None)
                     self.learning_status[rid]="Early tuning expired · collecting fresh heating response"
                 self.restore_control_memory(rid,pid,[rid],row["temperature"],row["target"],now,
@@ -988,16 +1009,18 @@ class Runtime:
             if membership != getattr(self, "average_membership", None):
                 average_pid.previous = None
                 average_pid.derivative = average_pid.integral = 0
+                average_pid.transfer = 0
                 self.average_membership = membership
             if not average_model and AVERAGE in self.applied:
-                average_pid.tune(*self.fallback_gains(self.plants[-1],now))
+                average_pid.tune(*self.fallback_gains(self.plants[-1],now), transfer_delay=0)
                 self.applied.pop(AVERAGE)
             elif not average_model and AVERAGE in self.early_gains and not self.early_response(AVERAGE,now):
-                average_pid.tune(*self.fallback_gains(self.plants[-1],now))
+                average_pid.tune(*self.fallback_gains(self.plants[-1],now), transfer_delay=0)
                 self.early_gains.pop(AVERAGE,None)
                 self.learning_status[AVERAGE]="Early tuning expired · collecting fresh heating response"
             elif average_model and self.config["average_tuning_mode"] == "auto" and self.applied.get(AVERAGE) != average_model.fitted_at:
-                average_pid.tune(*self.automatic_gains(self.plants[-1], now))
+                average_pid.tune(*self.automatic_gains(self.plants[-1], now),
+                                 transfer_delay=self.transfer_delay(average_model.delay))
                 self.applied[AVERAGE] = average_model.fitted_at
             average_duty = 0.0
             if average_temperature is not None:
@@ -1041,7 +1064,8 @@ class Runtime:
                     self.group_adaptation = AdaptivePID()
                     self.group_adaptation_members = membership
                 group_models = [self.model(rid, now) or self.early_response(rid, now) for rid in membership]
-                if all(next(r for r in self.rooms if r["id"] == rid)["tuning_mode"] == "auto" for rid in membership) and all(group_models):
+                group_auto = all(next(r for r in self.rooms if r["id"] == rid)["tuning_mode"] == "auto" for rid in membership)
+                if group_auto and all(group_models):
                     raw = [m.gains(self.config["pwm_seconds"]) for m in group_models]
                     gains = (min(g[0] for g in raw), min(g[1] for g in raw), 0.0)
                     previous = self.group_adaptation.base_gains
@@ -1050,10 +1074,10 @@ class Runtime:
                     self.group_adaptation.base_gains = gains
                     gains = (min(2, gains[0]*self.group_adaptation.gain_scale),
                              min(.001, gains[1]*self.group_adaptation.gain_scale), gains[2])
-                if gains != (self.group_pid.kp,self.group_pid.ki,self.group_pid.kd):
-                    self.group_pid.tune(*gains)
-                self.restore_control_memory("_group",self.group_pid,membership,self.current_temperature,self.target_temperature,now,not forced)
                 delay=max((self.model(rid,now).delay if self.model(rid,now) else 600 for rid in membership))
+                if gains != (self.group_pid.kp,self.group_pid.ki,self.group_pid.kd):
+                    self.group_pid.tune(*gains, transfer_delay=self.transfer_delay(delay) if group_auto else None)
+                self.restore_control_memory("_group",self.group_pid,membership,self.current_temperature,self.target_temperature,now,not forced)
                 feedforward = 0.0
                 for rid in membership:
                     model = self.model(rid, now)
@@ -1211,6 +1235,8 @@ class Runtime:
             segments=dict(self.segments)
             for rid, data in snapshots.items():
                 room=next(r for r in self.plants if r["id"]==rid)
+                if self.trial_in_progress(rid):
+                    continue
                 adaptive = (room.get("temperature_calculation") == "adaptive"
                             and len(room.get("temperature_sensors", [])) > 1)
                 if adaptive:
@@ -1227,7 +1253,7 @@ class Runtime:
                 if any(self.heat_sources.signature(rid)):
                     candidate = await self.hass.async_add_executor_job(learn_heat_gain, data, len(self.heat_sources.entities))
                     if self.closed or self.config["shadow"]:return
-                    if self.segments[rid]!=segments[rid]:continue
+                    if self.segments[rid]!=segments[rid] or self.trial_in_progress(rid):continue
                     if candidate:
                         self.heat_sources.learned[rid] = source_gain = candidate
                 previous = self.models.get(rid)
@@ -1238,13 +1264,14 @@ class Runtime:
                 if full and adaptive:
                     model,status,scores = await self.hass.async_add_executor_job(compare, data, previous, source_gain)
                     if self.closed or self.config["shadow"]:return
-                    if self.segments[rid]!=segments[rid]:continue
+                    if self.segments[rid]!=segments[rid] or self.trial_in_progress(rid):continue
                     self.blend_scores[rid]=scores
                 elif full:
                     args = (data, previous, source_gain) if source_gain else (data, previous)
                     model, status = await self.hass.async_add_executor_job(identify, *args)
                 if self.closed or self.config["shadow"]:return
-                if self.segments[rid]!=segments[rid]:continue
+                # A trial can start while the executor is fitting the candidate.
+                if self.segments[rid]!=segments[rid] or self.trial_in_progress(rid):continue
                 if model:
                     self.models[rid]=model
                     if source_gain:
@@ -1271,7 +1298,7 @@ class Runtime:
                     gains = self.adaptation[rid].adopt(accepted.gains(self.config["pwm_seconds"]),
                         (pid.kp, pid.ki, pid.kd), data[-1].time, fit_now, accepted.delay, self.config["pwm_seconds"])
                     if gains:
-                        pid.tune(*gains)
+                        pid.tune(*gains, transfer_delay=self.transfer_delay(accepted.delay))
                     if self.model(rid, fit_now):
                         self.applied[rid] = accepted.fitted_at
                     else:

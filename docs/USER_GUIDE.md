@@ -117,12 +117,22 @@ are capped at 25%. As confirmed heating cycles hold the selected target closely,
 the adjustment bound tapers toward 5%. Idle calendar time, Shadow, outages and
 unselected rooms do not count as successful tracking.
 
+**Why can Ki decrease while a room is cold?** Ki sets how quickly the integral
+changes. A validated model of a slow heater may recommend a lower Ki while
+positive temperature error continues to add heat demand. Automatic gain
+changes use a separate temporary adjustment to keep output smooth. In
+**Download diagnostics**, compare `integral` and `gain_transfer` under
+`control.terms`. Multiply each by 100 to get its contribution in percentage
+points of heat demand.
+
 After the full outdoor-loss model is validated, a separate delay-aware loop can
 refine the P/I response together if a stable target has persistent undershoot or
 overshoot. It waits for the measured heating delay, evaluates a bounded trial
 over a separate response window, and restores the previous tune if measured
-tracking worsens. Successful learning reduces subsequent changes. Sustained
-error can reopen larger corrections; failed trials reduce the trial step size.
+tracking worsens. Model updates for that controller wait until the trial
+finishes. An incomplete heating cycle restores the previous gains. Successful
+tracking reduces subsequent changes. Sustained error can reopen larger
+corrections. Failed trials reduce the trial step size.
 This preserves the model-derived integral time instead of simply increasing I
 until delayed cycling becomes worse. Manual tuning is never adjusted.
 

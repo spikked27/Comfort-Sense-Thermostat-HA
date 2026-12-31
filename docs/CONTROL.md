@@ -140,7 +140,7 @@ is an engineering filter, not a calibrated confidence interval. Early estimates
 cannot enable outdoor compensation or learned arrival predictions.
 
 Early fits run hourly, changing each automatic room/Average Kp and Ki by at most
-25% per new hour of evidence. Changes preserve PID output on transfer. Manual
+25% per new hour of evidence. Automatic gain changes smooth the transfer. Manual
 gains stay unchanged. Estimates and adopted gains survive a matching restart;
 early gains expire after 24 hours without a confirmed update. Full models take
 over after passing the existing 48-hour gates.
@@ -151,8 +151,32 @@ The response time is at least 30 minutes or twice the effective delivery delay,
 including PWM-equivalent delay. It no longer scales with one-quarter of the
 building's potentially multi-day thermal time constant. Gains are
 bounded; automatic Kd is zero because this model does not identify a second thermal
-lag well enough to justify an aggressive derivative term. Identification runs every
-six hours off HA's event loop, without running a relay excitation experiment.
+lag well enough to justify an aggressive derivative term. Identification runs
+hourly during initial tuning and every six hours for maintenance, off HA's
+event loop.
+
+### Changes to an active controller
+
+When Kp changes, the old proportional output minus the new proportional
+output is carried as a separate `gain_transfer` term, bounded to ±0.5 duty.
+The integral keeps its previous value and continues integrating eligible error
+at the new Ki. This allows a lower Ki recommendation for slow heat even when
+the room is cold. The transfer holds for the effective delivery delay and
+then decays exponentially with a time constant of response time plus delay.
+Further changes in the same direction do not renew the hold. For a feedback
+trial, persistent error has already been observed through a full window.
+The transfer decays immediately with a time constant of half the effective
+delay so the trial takes effect during the wait before scoring. A change of
+target or an inactive controller clears the transfer. A matching short
+restart ages it independently of the integral.
+
+During a feedback trial the active model and gains stay together. The room,
+Average or group continues to collect observations. Other controllers can
+refit independently. The trial waits for delivery and evaluates at least one
+hour, four delivery delays and three PWM windows, using the longest of these.
+With no confirmed heating or no idle period it restores the last accepted
+tuning. A worsened score also reduces the next trial size. Interrupted trials
+are never saved as successful adjustments.
 
 Identification only uses observations recorded during active Heat control with
 available inputs and no command failure. Shadow/Off observations are excluded.
@@ -237,7 +261,7 @@ interval. A preserved bias cannot bypass these checks or room/safety protection.
 ## Diagnostics
 
 Use the integration's **Download diagnostics** action for a current snapshot of
-proportional, integral, derivative and outdoor feedforward terms, requested duty,
+proportional, integral, derivative, temporary gain transfer and outdoor feedforward terms, requested duty,
 relay observations and limiting conditions. Values use duty fractions (1.0 means
 100%); temperatures are °C. Terms describe the PID calculation before coast,
 deadline and room-protection arbitration. `stored_integral` reports the current

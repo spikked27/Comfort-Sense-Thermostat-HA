@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.9a3
+
+- Automatic P/I changes now preserve accumulated temperature error. A separate, temporary adjustment smooths the change in heat demand and fades after the learned delivery delay.
+- New model fits wait for an active control trial to finish. Unaffected rooms keep learning. A trial without both heating and idle observations returns to the previous gains.
+- The Learning view identifies ongoing trials. Download diagnostics to see the integral and temporary gain adjustment separately. A matching short restart ages the adjustment using elapsed time.
+- The PI formula, manual settings, room protection and relay minimum times are unchanged. Restart Home Assistant after installation. Existing accepted models and sensor assignments carry over.
+
 ## 0.9.9a2
 
 - **Rooms** shows the raw mean or median and the spread between sensors. Temperature differences across a room or between heights are informational. They no longer trigger a persistent warning on Overview.

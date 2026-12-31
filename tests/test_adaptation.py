@@ -124,6 +124,93 @@ class AdaptationTests(unittest.TestCase):
         self.assertIsNone(a.adopt(a.base_gains, a.gains, 10000, 10000, 600, 1200))
         self.assertTrue(a._trial)
 
+    def test_hourly_model_drift_cannot_cancel_a_slow_trial(self):
+        a = ready()
+        run_window(a, delay=1500)
+        trial = a.gains
+        self.assertTrue(a.evaluating)
+        for t in range(a._window["last"]+30, 14000, 30):
+            if t in (7201, 10801):
+                self.assertIsNone(a.adopt((.45, .000012, 0), trial, t, t, 1500, 1200))
+                self.assertTrue(a.evaluating)
+                self.assertEqual(a.gains, trial)
+            a.observe(t, 19.95, 20, t%1200<600, .5, 1500, 1200, trial, eligible=True)
+        self.assertFalse(a.evaluating)
+        self.assertIn("Confirmed", a.reason)
+        self.assertEqual(a.gains, trial)
+        self.assertIsNotNone(a.adopt((.45, .000012, 0), trial, 14401, 14401, 1500, 1200))
+
+    def test_trial_without_both_heat_states_cannot_hold_learning_forever(self):
+        a = ready()
+        run_window(a)
+        self.assertTrue(a.evaluating)
+        result = run_window(a, start=a._window["last"]+30, duty=1)
+        self.assertFalse(a.evaluating)
+        self.assertEqual(result, (.4, .00001, 0))
+        self.assertEqual(a.rejected_trials, 0)
+
+    def test_auto_retunes_do_not_turn_proportional_changes_into_bias(self):
+        for error in (.6, -.6):
+            pid = control.PID(.2, .000035, 0, integral=.04)
+            initial = pid.update(20-error, 20, 0, .45)
+            pid.tune(.3, .000026, transfer_delay=600)
+            self.assertAlmostEqual(pid.update(20-error, 20, 0, .45), initial)
+            self.assertEqual(pid.integral, .04)
+            for _ in range(40):
+                before = pid.integral
+                pid.update(20-error, 20, 30, .45)
+                self.assertAlmostEqual(pid.integral-before, pid.ki*error*30)
+            self.assertEqual(pid.terms["transfer_hold_seconds"], 0)
+            self.assertLess(abs(pid.transfer), .1*abs(error))
+            self.assertAlmostEqual(pid.terms["proportional"], .3*error)
+            self.assertGreater((pid.output-initial)*error, 0)
+            before = pid.integral
+            pid.tune(.38, .000021, transfer_delay=600)
+            pid.update(20-error, 20, 30, .45, constrained=True)
+            self.assertEqual(pid.integral, before)
+            self.assertEqual(pid.terms["transfer_hold_seconds"], 0)
+            self.assertAlmostEqual(pid.output, sum(pid.terms[k] for k in (
+                "proportional", "integral", "derivative", "gain_transfer", "feedforward")))
+
+    def test_transfer_expires_and_cannot_leak_across_inactivity_or_target_changes(self):
+        p = control.PID(.2, .00002)
+        p.update(19,20,0,.4)
+        p.tune(.4,.00004,transfer_delay=600)
+        for _ in range(20):
+            p.update(19,20,30,.4,constrained=True)
+        self.assertAlmostEqual(p.transfer,-.2)
+        for _ in range(200):
+            p.update(19,20,120,.4,constrained=True)
+        self.assertEqual(p.transfer,0)
+        self.assertAlmostEqual(p.output,.8)
+        p.tune(.5,.00005,transfer_delay=600)
+        self.assertAlmostEqual(p.update(19,20,0,.4),.8)
+        self.assertEqual(p.update(19,20,30,.4,active=False),0)
+        self.assertEqual(p.integral,0)
+        self.assertAlmostEqual(p.update(19,20,0,.4),.9)
+        self.assertEqual(p.transfer,0)
+        p.tune(.3,.00003,transfer_delay=600)
+        self.assertAlmostEqual(p.update(19,19,0,.4),.4)
+        self.assertEqual(p.transfer,0)
+
+    def test_feedback_trial_takes_effect_during_the_delivery_delay(self):
+        p = control.PID(.3, .00001)
+        before = p.update(19.5, 20, 0, .3)
+        p.tune(.45,.000015,transfer_delay=1500,trial=True)
+        self.assertAlmostEqual(p.update(19.5,20,0,.3),before)
+        for _ in range(50):
+            p.update(19.5,20,30,.3)
+        self.assertLess(abs(p.transfer),.075*.15)
+        self.assertAlmostEqual(p.integral,.5*1500*.000015)
+        p.tune(.3,.00001,transfer_delay=0)
+        self.assertEqual(p.transfer,0)
+
+    def test_explicit_manual_transfer_still_holds_output(self):
+        pid = control.PID(.2,.00002)
+        initial = pid.update(19,20,0,.3)
+        pid.tune(.35,.00001)
+        self.assertAlmostEqual(pid.update(19,20,0,.3), initial)
+
     def test_early_response_can_earn_confidence_without_unvalidated_feedback_changes(self):
         a = ready()
         for t in range(1, 6001, 30):

@@ -152,10 +152,42 @@ class PID:
     output: float = 0.0
     last_target: float | None = None
     terms: dict = field(default_factory=dict)
+    # Temporary output matching belongs to the transfer, never to error memory.
+    transfer: float = field(default=0.0, init=False)
+    _hold: float = field(default=0.0, init=False, repr=False)
+    _decay: float = field(default=1.0, init=False, repr=False)
+
+    def _age_transfer(self, dt):
+        if self.transfer:
+            held = min(dt, self._hold)
+            self._hold -= held
+            self.transfer *= math.exp(-(dt-held)/self._decay)
+            if abs(self.transfer) < .0001:
+                self.transfer = self._hold = 0.0
+
+    def transfer_state(self):
+        return [self.transfer, self._hold, self._decay]
+
+    def restore_transfer(self, saved, elapsed, target):
+        """Called only after the existing short-restart context checks succeed."""
+        if not isinstance(saved, list) or len(saved) != 3:
+            return
+        if not all(type(v) in (int, float) and math.isfinite(v) for v in saved):
+            return
+        offset, hold, decay = saved
+        if not (-.5 <= offset <= .5 and 0 <= hold <= 10800 and 1800 <= decay <= 32400):
+            return
+        self.transfer, self._hold, self._decay = saved
+        self.last_target = target
+        self._age_transfer(elapsed)
 
     def update(self, temperature, target, dt, feedforward=0.0, active=True,
                constrained=False):
         dt = clamp(dt, 0, 120)
+        if not active or target != self.last_target:
+            self.transfer = self._hold = 0.0
+        elif self.previous is not None:
+            self._age_transfer(dt)
         if self.previous is not None and dt > 0:
             slope = (temperature - self.previous) / dt
             alpha = 1 - math.exp(-dt / 600)
@@ -166,10 +198,11 @@ class PID:
             self.output = 0.0
             self.last_target = target
             self.terms={"active":False,"proportional":0.0,"integral":0.0,"derivative":0.0,
-                        "feedforward":0.0,"unclamped":0.0,"output":0.0,"limit":"inactive"}
+                        "feedforward":0.0,"gain_transfer":0.0,"transfer_hold_seconds":0.0,
+                        "unclamped":0.0,"output":0.0,"limit":"inactive"}
             return 0.0
         error = target - temperature
-        base = feedforward + self.kp * error - self.kd * self.derivative
+        base = feedforward + self.kp * error - self.kd * self.derivative + self.transfer
         if self.last_target is not None and self.last_target-target > 0.2 and temperature>=target:
             # Shed excess heat after a setback already reached by the room.
             # Keep maintenance bias if a reduced target is still above the room.
@@ -182,17 +215,40 @@ class PID:
         self.output = clamp(base + self.integral)
         self.last_target = target
         self.terms={"active":True,"proportional":self.kp*error,"integral":self.integral,
+                    "gain_transfer":self.transfer, "transfer_hold_seconds":self._hold,
                     "derivative":-self.kd*self.derivative,"feedforward":feedforward,
                     "unclamped":base+self.integral,"output":self.output,
                     "limit":"actuator" if constrained else "high" if base+self.integral>=1 else "low" if base+self.integral<=0 else "none"}
         return self.output
 
-    def tune(self, kp, ki, kd=0.0):
-        """Hold the last output on gain changes; derivative remains on measurement."""
+    def tune(self, kp, ki, kd=0.0, *, transfer_delay=None, trial=False):
+        """Match output at automatic gain changes without overwriting the integral.
+
+        The measured delivery delay allows existing heat to arrive. Release the
+        offset over the same response + delay time used for the PI recommendation.
+        Further fits cannot keep restarting the hold on an existing offset.
+        """
         if self.terms.get("active") is False:
-            self.integral = 0.0
+            self.integral = self.transfer = self._hold = 0.0
         elif self.previous is not None and self.last_target is not None:
-            self.integral += (self.kp - kp) * (self.last_target - self.previous)
+            delta = (self.kp - kp) * (self.last_target - self.previous)
+            if transfer_delay is None:
+                self.integral += self.transfer + delta  # explicit manual transfer
+                self.transfer = self._hold = 0.0
+            elif transfer_delay <= 0:
+                self.transfer = self._hold = 0.0  # expired model or rollback
+            elif delta:
+                previous = self.transfer
+                self.transfer = clamp(previous + delta, -.5, .5)
+                if trial:
+                    # An observed tracking error has already survived the delay.
+                    # Expose most of the trial change before scoring begins.
+                    self._hold = 0.0
+                    self._decay = transfer_delay/2
+                else:
+                    if self.transfer * previous <= 0:
+                        self._hold = transfer_delay if self.transfer else 0
+                    self._decay = max(1800, 2*transfer_delay) + transfer_delay
         self.kp, self.ki, self.kd = kp, ki, kd
         self.integral = clamp(self.integral, -0.5, 1)
 

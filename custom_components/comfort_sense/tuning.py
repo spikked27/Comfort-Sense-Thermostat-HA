@@ -100,7 +100,9 @@ def report(snapshot):
             "outdoor_coefficient_unit": "duty fraction per °C",
             "automatic_adjustment": snapshot.get("adaptation", {}).get(rid, {}),
         })
-        if fit:
+        if row["automatic_adjustment"].get("adjustment_under_evaluation"):
+            row["next_step"] = "Checking the new gains across heating and idle periods before the next model update"
+        elif fit:
             row["next_step"] = ("Accepted full model remains available; new candidates must pass validation" if model else
                                 "Collect and validate the full outdoor heat-loss model")
         elif row["remaining_prerequisites"]:
