@@ -24,6 +24,8 @@ from .morning import MorningAlarms, ArrivalLearning
 from .memory import MAX_BIAS, MAX_AGE, recovered_bias
 from .occupancy import restore_windows, save_windows
 from .adaptation import AdaptivePID
+from .blending import RoomBlend
+from .temperature_history import compatible_pairs, rebuild, compare
 from .solar_runtime import SolarInputs
 from .heat_sources import HeatInputs, MODEL_MAX_AGE, learn_heat_gain
 
@@ -47,6 +49,10 @@ class Runtime:
         self.hass, self.entry = hass, entry
         self.config = validate({**entry.data, **entry.options})
         self.rooms = self.config["rooms"]
+        self.blends = {room["id"]: RoomBlend() for room in self.rooms}
+        self.replay_pairs = set()
+        self.blend_scores = {}
+        self.fallback = {}
         average = {"id": AVERAGE, "name": "Average",
                    "tuning_mode": self.config["average_tuning_mode"],
                    **{k:self.config[f"average_{k}"] for k in ("kp", "ki", "kd")}}
@@ -117,6 +123,7 @@ class Runtime:
 
     async def start(self):
         saved = await self.store.async_load() or {}
+        self.replay_pairs = compatible_pairs(self, saved)
         # Restore user intent, never an energized pulse. Occupancy uses dated history.
         self.mode=saved.get("mode","off") if saved.get("control_signature")==self.control_signature() else "off"
         if self.mode not in ("off","heat"):
@@ -174,6 +181,8 @@ class Runtime:
             rid = r["id"]
             if saved.get("signatures", {}).get(rid) != self.signature(r):
                 continue  # sensor/actuator changes invalidate plant history and learned gains
+            if rid in self.blends:
+                self.blends[rid].restore(saved.get("blends", {}).get(rid), now, r["temperature_sensors"])
             heat_settings = saved.get("heat_inputs", {}).get(rid, {})
             self.heat_sources.restore(rid, heat_settings, now)
             observations = saved.get("heat_input_samples", {}).get(rid, {})
@@ -193,6 +202,8 @@ class Runtime:
                         levels = ()
                     sample = Sample(**{**row, "controlled": row.get("controlled", False), "source_levels": tuple(levels)})
                     measurements = (sample.time, sample.temperature, sample.outdoor, sample.heat, sample.segment, sample.sunlight)
+                    if sample.reference is not None and not math.isfinite(sample.reference):
+                        continue
                     if all(math.isfinite(v) for v in measurements) and now-14*86400 <= sample.time <= now:
                         self.samples[rid].append(sample)
             except (KeyError, TypeError, ValueError):
@@ -259,7 +270,13 @@ class Runtime:
             self.hass, list(entities - {""}), self.changed)
 
     def signature(self, room):
-        sensors = sorted(room["temperature_sensors"]) if room["id"] != AVERAGE else sorted([r["id"],sorted(r["temperature_sensors"])] for r in self.rooms)
+        def sources(r):
+            sensors = sorted(r["temperature_sensors"])
+            # A mean of three or more is a different physical measurement.
+            if len(sensors) > 2 and r["temperature_calculation"] == "average":
+                sensors.append("@mean")
+            return sensors
+        sensors = sources(room) if room["id"] != AVERAGE else sorted([r["id"],sources(r)] for r in self.rooms)
         return [self.config["heater"], self.config["outdoor_sensor"], sensors]
 
     def control_signature(self):
@@ -498,7 +515,10 @@ class Runtime:
         status=("No outdoor sensor" if not self.config["outdoor_sensor"] else "Outdoor reading unavailable" if self.outdoor is None
                 else "Manual PID · compensation off" if manual else "Waiting for accepted model" if not learned
                 else "Learned" if len(learned)==len(controllers) else "Partly learned")
+        if self.fallback:
+            status = "Temporary Average baseline"
         return {"method":"learned heat-loss feedforward","status":status,
+            "temporary_baseline":dict(self.fallback),
             "coefficient":sum(model.loss_rate/model.heat_rate for model in learned)/len(controllers) if learned else None,
             "coefficient_unit":"duty fraction per °C","applied_duty_percent":round(pid.terms.get("feedforward",0)*100,2) if pid else 0,
             "baseline_before_solar_percent":round(100*(pid.terms.get("feedforward",0)+
@@ -717,6 +737,52 @@ class Runtime:
         model = self.models.get(rid)
         return model if model and now - model.fitted_at < 14*86400 else None
 
+    def temporary_baseline(self, rid, row, now):
+        """Bound support to a cold, automatically controlled room without a full model."""
+        model = self.model(AVERAGE, now)
+        if (not model or model.fitted_at > now or self.applied.get(AVERAGE) != model.fitted_at
+                or self.config["average_tuning_mode"] != "auto"
+                or self.outdoor is None or self.outdoor >= row["target"]
+                or any(level < 0 or level > .02 for level in self.heat_sources.features(rid))
+                or self.solar.control_feature(rid) > .02):
+            return 0.0
+        # Require agreement from the unsmoothed measurement. Fade out near
+        # target and avoid adding heat to a room that is already recovering.
+        reference = row.get("temperature_input",{}).get("reference_c",row["temperature"])
+        deficit = row["target"] - max(reference, row["temperature"])
+        if deficit <= 0 or self.pids[rid].derivative > .1/3600:
+            return 0.0
+        baseline = model.feedforward(row["target"], self.outdoor,
+                                     solar=self.solar.control_feature(AVERAGE))
+        baseline = self.heat_sources.feedforward(AVERAGE,model,baseline)
+        support = min(.25, baseline * .75) * min(1.0,deficit/.2)
+        if support > 0:
+            self.fallback = {"source":"Average","duty_percent":round(100*support,2)}
+        return support
+
+    def falling_room_request(self, selected, now):
+        """Advance a small earned pulse for a sustained drop, without resetting credit."""
+        if (len(selected)!=1 or self.actual is not False or self.duty<=0
+                or self.relay.credit < 0 or self.relay.changed is None):
+            return False
+        rid = next(iter(selected))
+        row = self.room_data[rid]
+        if (row.get("tuning_mode") != "auto" or not self.blends[rid].falling()
+                or self.solar.control_feature(rid)>.02
+                or any(level < 0 or level > .02 for level in self.heat_sources.features(rid))):
+            return False
+        model = self.model(rid,now) or self.model(AVERAGE,now)
+        delay = min(3600, max(600,model.delay)) if model else 600
+        if now-self.relay.changed < max(self.relay.min_off,delay):
+            return False
+        reference = row.get("temperature_input",{}).get("reference_c",row["temperature"])
+        deficit = row["target"] - max(reference, row["temperature"])
+        # A single jump must not imply unlimited continued cooling.
+        trend = self.blends[rid].trend
+        drop = trend[0][1]-row["temperature"]
+        projected = min(.15, drop * delay / (now-trend[0][0]))
+        return deficit >= .06 and deficit+projected >= .2
+
     def solar_summary(self):
         return self.solar.summary()
 
@@ -766,6 +832,7 @@ class Runtime:
             if self.manual_active(now):
                 target = self.manual_temperature
             self.room_data = {}
+            self.fallback = {}
             valid, scores = [], {}
             high_temperature = False
             for room in self.rooms:
@@ -773,10 +840,7 @@ class Runtime:
                 values = {e: self.numeric_temperature(e, now) for e in room["temperature_sensors"]}
                 temperatures = [v for v in values.values() if v is not None]
                 high_temperature |= any(v >= self.config["max_temperature"] for v in temperatures)
-                # Median rejects a single outlier when three or more sensors are available.
-                temperatures.sort()
-                size = len(temperatures)
-                temperature = (temperatures[(size-1)//2] + temperatures[size//2])/2 if size else None
+                temperature = self.blends[rid].update(now, values, room["temperature_calculation"])
                 states = [self.hass.states.get(e) for e in room["occupancy_sensors"]]
                 occupied = any(s and s.state == "on" for s in states)
                 scores[rid] = self.occupancy[rid].moving_average(occupied, dt,
@@ -786,6 +850,8 @@ class Runtime:
                     "occupancy_history":self.occupancy_history.get(rid,"No recorded history"),
                     "excluded_sensors": [e for e,v in values.items() if v is None],
                     "occupancy_unavailable": [e for e,s in zip(room["occupancy_sensors"],states) if not s or s.state not in ("on", "off")]}
+                if len(values)>1 and temperature is not None:
+                    self.room_data[rid]["temperature_input"] = dict(self.blends[rid].detail)
                 if temperature is not None:
                     valid.append(rid)
             self.observe_preheat_inputs()
@@ -844,7 +910,9 @@ class Runtime:
                 rid=room["id"];row=self.room_data[rid]
                 guard=self.guards[rid]
                 buffer=self.config["room_buffer"]
-                guard.update(row["temperature"],self.target_temperature,buffer,buffer)
+                # Both guards must still see the unsmoothed measurement.
+                guard.update(row.get("temperature_input",{}).get("reference_c",row["temperature"]),
+                             self.target_temperature,buffer,buffer)
                 self.guard_data[rid]={"name":room["name"],"hot":guard.hot,"cold":guard.cold,
                     "upper":self.target_temperature+buffer if buffer else None,
                     "lower":self.target_temperature-buffer if buffer else None,
@@ -864,6 +932,7 @@ class Runtime:
                 else:
                     self.memory_inputs_ready(now)
             duties = {}
+            complete = len(valid)==len(self.rooms) and not any(row["excluded_sensors"] for row in self.room_data.values())
             for room in self.rooms:
                 rid = room["id"]
                 row = self.room_data[rid]
@@ -887,6 +956,10 @@ class Runtime:
                     not forced and not average_control and not group_control and selected.get(rid,0)>0.01 and len(selected)==1)
                 feedforward = self.solar.feedforward(rid, model, row["target"])
                 feedforward = self.heat_sources.feedforward(rid, model, feedforward)
+                if (complete and not forced and not average_control and not group_control
+                        and not scheduled and selected.get(rid) == 1 and not model
+                        and room["tuning_mode"] == "auto" and not self.config["shadow"]):
+                    feedforward = self.temporary_baseline(rid, row, now)
                 duty = pid.update(row["temperature"], row["target"], dt, feedforward,
                                   active=not forced and not average_control and not group_control and selected.get(rid,0)>0.01,
                                   constrained=self.actual is not None and self.proposed != self.actual)
@@ -1040,7 +1113,12 @@ class Runtime:
                         and self.target_temperature-self.current_temperature >= .3)
                 self.relay.replan(now, wake=wake)
             self.control_request = False
-            self.proposed = self.relay.decide(now, self.duty, bool(self.actual), force_off=forced)
+            advance = (not forced and not scheduled and not average_control and not group_control
+                       and not self.config["shadow"] and complete and self.falling_room_request(selected,now))
+            self.proposed = self.relay.decide(now, self.duty, bool(self.actual), force_off=forced,
+                                              advance=advance)
+            if advance and self.proposed:
+                self.room_data[next(iter(selected))]["falling_room_start"] = True
             self.reason = reason
             # Only learn timing corrections from uninterrupted, real, learned-model control.
             arrival_eligible=(not forced and not self.config["shadow"] and bool(scheduled)
@@ -1070,13 +1148,15 @@ class Runtime:
                     rid = plant["id"]
                     usable = (not self.config["shadow"] and self.mode=="heat"
                         and self.reason!="Heater command failed" and self.actual is not None and self.outdoor is not None) and (
-                        len(valid) == len(self.rooms) if rid == AVERAGE else rid in valid)
+                        complete if rid == AVERAGE else rid in valid and not self.room_data[rid]["excluded_sensors"])
                     if not usable and self.training_valid[rid]:
                         self.segments[rid] += 1
                     self.training_valid[rid] = usable
                     if usable:
+                        blend = self.room_data[rid].get("temperature_input", {})
                         self.samples[rid].append(Sample(now,self.room_data[rid]["temperature"],
                             self.outdoor,float(self.actual),self.segments[rid],sunlight=self.solar.features.get(rid,-1),
+                            reference=blend.get("reference_c") if blend.get("method")=="adaptive" else None,
                             source_levels=self.heat_sources.features(rid)))
                 if now-self.last_save >= 300:
                     self.last_save = now
@@ -1097,13 +1177,50 @@ class Runtime:
                 self.hass.async_create_task(self.fit(full=full_due))
             self.notify()
 
+    async def prepare_blending(self):
+        """A one-time migration runs after startup, outside relay control."""
+        for room in self.rooms:
+            rid = room["id"]
+            if rid not in self.replay_pairs or room["temperature_calculation"] != "adaptive":
+                continue
+            self.replay_pairs.discard(rid)
+            recent = [s for s in self.samples[rid] if s.controlled and s.reference is None
+                      and s.time >= self.last_tick - 8*86400]
+            if len(recent) < 400:
+                continue
+            replayed, blend = await rebuild(self.hass, room["temperature_sensors"], recent,
+                                           self.config["sensor_timeout_minutes"]*60)
+            if self.closed or self.config["shadow"] or not replayed:
+                continue
+            # Preserve intervening observations, all other rooms and the original Average.
+            history = self.samples[rid]
+            self.samples[rid] = deque((replayed.get(s.time,s) for s in history),maxlen=history.maxlen)
+            if blend and blend.last and 0 <= self.last_tick-blend.last <= 420:
+                self.blends[rid] = blend
+            elif blend and blend.last:
+                self.blends[rid].restore(blend.save(), self.last_tick, room["temperature_sensors"])
+
     async def fit(self, full=True):
         try:
             if self.config["shadow"]:return
+            if self.replay_pairs:
+                await self.prepare_blending()
+                if self.closed or self.config["shadow"]:return
             snapshots = {rid: [s if self.config['solar_enabled'] else replace(s,sunlight=-1)
                               for s in data if s.controlled] for rid, data in self.samples.items()}
             segments=dict(self.segments)
             for rid, data in snapshots.items():
+                room=next(r for r in self.plants if r["id"]==rid)
+                adaptive = (room.get("temperature_calculation") == "adaptive"
+                            and len(room.get("temperature_sensors", [])) > 1)
+                if adaptive:
+                    # Do not use readings from the old measurement method as
+                    # evidence that blending works. Never bridge a missing interval.
+                    data = [s for s in data if s.reference is not None and math.isfinite(s.reference)]
+                elif rid != AVERAGE and len(room["temperature_sensors"]) > 1:
+                    # Switching back to the unfiltered signal should also fit
+                    # the original observations from the adaptive period.
+                    data = [replace(s,temperature=s.reference) if s.reference is not None else s for s in data]
                 source_gain = self.heat_sources.learned.get(rid)
                 if source_gain and self.last_tick - source_gain.fitted_at >= MODEL_MAX_AGE:
                     source_gain = None
@@ -1118,12 +1235,16 @@ class Runtime:
                 if previous and (applied[1] if applied and applied[0] == previous.fitted_at else None) != source_gain:
                     previous = None  # compare like-for-like corrected observations
                 model, status = None, "Collecting full heat-loss model"
-                if full:
+                if full and adaptive:
+                    model,status,scores = await self.hass.async_add_executor_job(compare, data, previous, source_gain)
+                    if self.closed or self.config["shadow"]:return
+                    if self.segments[rid]!=segments[rid]:continue
+                    self.blend_scores[rid]=scores
+                elif full:
                     args = (data, previous, source_gain) if source_gain else (data, previous)
                     model, status = await self.hass.async_add_executor_job(identify, *args)
                 if self.closed or self.config["shadow"]:return
                 if self.segments[rid]!=segments[rid]:continue
-                room=next(r for r in self.plants if r["id"]==rid)
                 if model:
                     self.models[rid]=model
                     if source_gain:
@@ -1140,7 +1261,8 @@ class Runtime:
                         self.early_models[rid]=early
                         early_status=("Early tuning applied · collecting full heat-loss model" if room["tuning_mode"]=="auto"
                                       else "Early recommendation available · manual gains unchanged")
-                    self.learning_status[rid]=early_status
+                    self.learning_status[rid]=(status if full and not early and not status.startswith("Collecting")
+                                               else early_status)
                 elif full:self.learning_status[rid]=status
                 fit_now = dt_util.utcnow().timestamp()
                 accepted = self.model(rid, fit_now) or self.early_response(rid, fit_now)
@@ -1167,11 +1289,14 @@ class Runtime:
             levels = []
             for sample in history:
                 row = asdict(sample)
+                if row.get("reference") is None:
+                    row.pop("reference", None)
                 levels.append(tuple(round(level, 4) for level in row.pop("source_levels")))
                 samples[rid].append(row)
             if any(signature) and any(levels):
                 heat_samples[rid] = {"signature": signature, "levels": levels}
         return {"mode":self.mode,"control_signature":self.control_signature(),
+                "blends":{rid:blend.save() for rid,blend in self.blends.items() if len(blend.values)>1},
                 "occupancy":save_windows(self.rooms,self.occupancy,self.last_tick),
                 "pid_memory":self.pid_memory_snapshot(),
                 "preset": self.preset, "source": self.source, "comfort_temperature":self.comfort_temperature,

@@ -327,6 +327,69 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.r.manual_active())
         self.assertEqual(self.r.target_temperature,presets["sleep_temperature"])
 
+    async def test_average_baseline_only_for_unlearned_cold_auto_room(self):
+        r=self.r
+        r.mode="heat";r.source="a";r.config["shadow"]=False
+        r.last_early_fit=self.now.timestamp()
+        self.set("sensor.a","20.75","°C")
+        model=runtime.ThermalModel(1.8,.04,.05,1200,.1,.6,self.now.timestamp(),500)
+        r.models["_average"]=model
+        r.applied["_average"]=model.fitted_at
+        await r.tick()
+        self.assertAlmostEqual(r.pids["a"].terms["feedforward"],.75*model.feedforward(21,5))
+        self.assertEqual(r.outdoor_compensation()["status"],"Temporary Average baseline")
+        self.assertLessEqual(r.duty,.31)
+        self.assertNotIn("a",r.applied)
+        for blocked in ("manual","missing","warm","expired","shadow","outdoor"):
+            with self.subTest(blocked=blocked):
+                r.config["shadow"]=blocked=="shadow"
+                r.rooms[0]["tuning_mode"]="manual" if blocked=="manual" else "auto"
+                self.set("sensor.a", "21.2" if blocked=="warm" else "20.75","°C")
+                self.set("sensor.b","unavailable" if blocked=="missing" else "22","°C")
+                self.set("sensor.outdoor","unknown" if blocked=="outdoor" else "5","°C")
+                r.models["_average"]=runtime.replace(model,fitted_at=model.fitted_at-15*86400) if blocked=="expired" else model
+                self.advance(30);await r.tick()
+                self.assertEqual(r.pids["a"].terms["feedforward"],0)
+                self.assertFalse(r.fallback)
+
+    async def test_falling_auto_room_brings_a_small_request_forward(self):
+        r=self.r
+        r.mode="heat";r.source="a";r.config["shadow"]=False
+        r.last_early_fit=self.now.timestamp()
+        for i in range(21):
+            self.set("sensor.a",str(21.06-i*.01),"°C")
+            await r.tick()
+            if i<20:
+                self.assertFalse(r.proposed)
+            self.advance(30)
+        self.assertTrue(r.proposed)
+        self.assertTrue(r.room_data["a"]["falling_room_start"])
+        self.assertLess(r.duty,.1)
+        self.set("sensor.a","24","°C")
+        await r.tick()
+        self.assertFalse(r.proposed)
+
+    async def test_blended_room_keeps_raw_protection_and_skips_partial_training(self):
+        r=self.r
+        r.mode="heat";r.source="a";r.config["shadow"]=False
+        r.last_early_fit=self.now.timestamp()
+        r.rooms[0]["temperature_sensors"]=["sensor.a","sensor.c"]
+        self.set("sensor.a","22.9","°C");self.set("sensor.c","22.9","°C")
+        await r.tick()
+        self.advance(30);self.set("sensor.a","23.2","°C")
+        await r.tick()
+        self.assertLess(r.current_temperature,23)
+        self.assertTrue(r.guard_data["a"]["hot"])
+        self.assertAlmostEqual(r.samples["a"][-1].reference,23.05)
+        self.advance(30);self.set("sensor.a","unavailable")
+        await r.tick()
+        self.assertEqual(r.current_temperature,22.9)
+        self.assertEqual(len(r.samples["a"]),2)
+        self.assertEqual(len(r.samples["_average"]),2)
+        self.advance(30);self.set("sensor.a","31","°C")
+        await r.tick()
+        self.assertEqual(r.reason,"Safety temperature limit")
+
     async def test_manual_increase_starts_a_protected_pulse_mid_window(self):
         self.r.mode="heat";self.r.source="a"
         await self.r.tick()

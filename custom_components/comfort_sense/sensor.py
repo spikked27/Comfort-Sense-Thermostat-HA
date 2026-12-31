@@ -165,6 +165,8 @@ class Duty(ComfortSenseEntity, SensorEntity):
         r=self.runtime
         return {"cycle_minutes":r.config["pwm_seconds"]/60,
                 "nominal_on_minutes":round(r.duty*r.config["pwm_seconds"]/60,2),
+                "temporary_baseline_percent":r.fallback.get("duty_percent",0),
+                "falling_room_start":any(row.get("falling_room_start") for row in r.room_data.values()),
                 "minimum_on_minutes":r.config["min_on_seconds"]/60,
                 "minimum_off_minutes":r.config["min_off_seconds"]/60,
                 "proposed_relay_on":r.proposed,"observed_relay_on":r.actual,

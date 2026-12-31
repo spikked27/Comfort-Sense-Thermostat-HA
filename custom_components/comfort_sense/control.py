@@ -234,7 +234,7 @@ class Relay:
         self.pulse_end = now
         self.wake = wake
 
-    def decide(self, now, duty, on, force_off=False):
+    def decide(self, now, duty, on, force_off=False, *, advance=False):
         self.observe(now, on)
         if force_off:
             self.wake = False
@@ -257,7 +257,8 @@ class Relay:
         if duty<=0:
             self.credit=min(0,self.credit)
         if on:self.wake=False
-        wanted = duty>0 and (self.credit>0 if on else self.credit>=self.min_on or self.wake)
+        wanted = duty>0 and (self.credit>0 if on else self.credit>=self.min_on or self.wake
+                             or (advance and self.credit>0))
         begin=now if on else max(now,self.changed+self.min_off)
         self.pulse_end=begin+max(0,self.credit)
         if wanted != on and now - self.changed < (self.min_on if on else self.min_off):

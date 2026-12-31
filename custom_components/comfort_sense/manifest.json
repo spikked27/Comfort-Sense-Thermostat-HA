@@ -1,7 +1,7 @@
 {
   "domain": "comfort_sense",
   "name": "Comfort Sense Thermostat",
-  "version": "0.9.8a4",
+  "version": "0.9.9a1",
   "codeowners": [
     "@spikked27"
   ],

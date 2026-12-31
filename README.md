@@ -49,6 +49,7 @@ You can also pin a room or use the whole-home average.
 | **Your choice of tuning** | Automatic validated tuning by default, with larger initial adjustments and smaller refinements as tracking improves; optional manual tuning for each room and Average. |
 | **PID memory and diagnostics** | Keep maintenance compensation on target increases; safely recover it after brief restarts. Download P/I/D diagnostics without extra controls. |
 | **Learning for slow heat** | Learns from ordinary heating, rather than forcing a rapid on/off autotune experiment. |
+| **Multiple sensors in one room** | Select Adaptive, Average or Median in Rooms. Adaptive follows quicker changes, smooths delayed readings and flags sensors that stay far apart. Compare prediction errors in Learning. |
 | **Outdoor temperature** | Helps estimate heat loss and how early a room needs to start warming. |
 | **Optional solar gain** | Configure room light sensors and an hourly weather source in the sidebar GUI. Learn validated daylight heat contributions without speculative pre-dawn reductions. |
 | **Ready by heating** | Aim for your target by a Scheduler Comfort event, a native Schedule block, or a phone alarm. |

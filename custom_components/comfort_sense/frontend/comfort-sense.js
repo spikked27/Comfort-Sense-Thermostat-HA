@@ -429,6 +429,7 @@ class ComfortSensePanel extends HTMLElement {
         <button class="button primary" data-review>Save changes</button>
       </div>` : ""}`;
     this.bind();
+    this.updateRoomSummaries();
     this.restoreView(sameView);
     if (focused) this.shadowRoot.querySelector(`[data-focus="${focused}"]`)?.focus();
   }
@@ -565,6 +566,9 @@ class ComfortSensePanel extends HTMLElement {
     ].join("");
     const controllers = [...entry.config.rooms, { id: "_average", name: "Average" }].map(({ id, name }) => {
       const row = report.controllers?.[id];
+      const source = entry.rooms.find(r => r.id === id);
+      const scores = source?.comparison;
+      const rate = value => format(value * (this.data.unit === "°F" ? 1.8 : 1), " " + this.data.unit + "/h");
       const sun = solar.rooms?.find((r) => r.id === id);
       const adjustment = row?.automatic_adjustment;
       const model = row?.stage === "full" ? "Validated model"
@@ -589,6 +593,11 @@ class ComfortSensePanel extends HTMLElement {
             ${metric("Control tuning", row.tuning_mode === "manual" ? "Manual" : phase(adjustment?.stage) || "Automatic")}
             ${metric("Successful tracking", format(adjustment?.successful_tracking_hours, " h"))}
           </div>
+          ${Number.isFinite(scores?.adaptive_error_c_h) ? `<div class="detail-grid">
+            ${metric("Raw error", rate(scores.reference_error_c_h))}
+            ${metric("Adaptive error", rate(scores.adaptive_error_c_h))}
+            ${metric("Paired samples", format(scores.samples))}
+            </div><p class="hint">Lower error means more accurate temperature change predictions.</p>` : ""}
           <p class="state-note">${escapeHTML(row.model_applied ? "Learned tuning applied" : "Learned tuning inactive")}</p>
           <p class="state-note">${escapeHTML(row.last_fit_result)}</p>
           ${row.next_step ? `<p class="hint">${escapeHTML(row.next_step)}</p>` : ""}`
@@ -838,6 +847,11 @@ class ComfortSensePanel extends HTMLElement {
         <div class="fold-body">
           ${this.field("Room name", `rooms.${index}.name`)}
           <div class="space">${this.picker("Temperature sensors", `rooms.${index}.temperature_sensors`, "temperature", true, "", "Required")}</div>
+          <div class="space" data-calculation="${index}" ${room.temperature_sensors.length < 2 ? "hidden" : ""}>
+            ${this.select("Temperature calculation", `rooms.${index}.temperature_calculation`,
+              {adaptive:"Adaptive", average:"Average", median:"Median"})}
+            <p class="hint" data-blend-note="${index}"></p>
+          </div>
           <div class="space">${this.picker("Occupancy sensors", `rooms.${index}.occupancy_sensors`, "binary_sensor", true, "Lets Auto follow this room.", "Optional")}</div>
           <details class="room-options" data-disclosure="room-options:${escapeHTML(room.id)}">
             <summary>Room options</summary>
@@ -869,6 +883,24 @@ class ComfortSensePanel extends HTMLElement {
       const reading = this.shadowRoot.querySelector(`[data-room-reading="${index}"]`);
       const activity = this.shadowRoot.querySelector(`[data-room-activity="${index}"]`);
       const live = this.entry.rooms.find(row => row.id === room.id);
+      const calculation = this.shadowRoot.querySelector(`[data-calculation="${index}"]`);
+      if (calculation) {
+        calculation.hidden = room.temperature_sensors.length < 2;
+        const info = live?.temperature_input;
+        const method = room.temperature_calculation || "adaptive";
+        const hint = {adaptive:"Follows faster changes and smooths jumps from slower sensors.",
+          average:"Gives each available reading equal weight.",median:"Uses the middle reading to limit outliers."};
+        const notes = [hint[method]];
+        if (info?.method === method && !this.dirty) {
+          if (info.available < info.configured) notes.push(`${info.available} of ${info.configured} reporting.`);
+          if (info.trend_sensor) {
+            const sensor = this.data.entities.find(s => s.entity_id === info.trend_sensor);
+            notes.push("Trend from " + (sensor?.name || info.trend_sensor) + ".");
+          }
+          if (info.persistent_difference) notes.push(`Sensors differ by ${(info.spread_c*(this.data.unit==="°F"?1.8:1)).toFixed(1)}${this.data.unit}. Check placement.`);
+        }
+        calculation.querySelector("[data-blend-note]").textContent = notes.join(" ");
+      }
       if (title) title.textContent = room.name || "New room";
       if (reading) {
         const health = this.roomHealth(room);
@@ -1354,6 +1386,7 @@ class ComfortSensePanel extends HTMLElement {
         id,
         name: "",
         temperature_sensors: [],
+        temperature_calculation: "adaptive",
         occupancy_sensors: [],
         tuning_mode: "auto",
         kp: 0.2,
