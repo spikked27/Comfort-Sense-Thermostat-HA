@@ -379,8 +379,15 @@ const assert = require("node:assert/strict");
   await page.locator('details[data-disclosure="room-behavior"] > summary').click();
 
   const picker = page.locator("sense-entity-picker").first();
+  const calculation = page.locator('[data-field="rooms.0.temperature_calculation"]');
+  assert.equal(await calculation.isVisible(), false);
   await picker.getByRole("combobox").fill("Study");
   await picker.getByRole("option").filter({ hasText: "Study temperature" }).click();
+  assert.equal(await calculation.isVisible(),true);
+  await calculation.selectOption("median");
+  await calculation.selectOption("average");
+  await calculation.selectOption("adaptive");
+  assert.equal(await calculation.inputValue(),"adaptive");
   assert.equal(
     await picker.getByRole("button", { name: "Remove Study temperature", exact: true }).count(),
     1,
@@ -411,6 +418,7 @@ const assert = require("node:assert/strict");
   assert.equal(saved.unit, "°F");
   assert.equal(saved.config.comfort_temperature, 70);
   assert.equal(saved.config.rooms[0].id, "bedroom");
+  assert.equal(saved.config.rooms[0].temperature_calculation,"adaptive");
   assert.equal(saved.config.rooms[0].temperature_sensors.includes("sensor.new_room"), true);
   await openPage("Presets");
   await openFold("guest-mode");

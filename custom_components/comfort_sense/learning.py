@@ -47,6 +47,7 @@ class Sample:
     controlled: bool = True
     sunlight: float = -1.0  # kLux above the room's night baseline; -1 = unknown
     source_levels: tuple = ()  # filtered on/off fractions or kW; -1 = unknown
+    reference: float | None = None  # simultaneous unfiltered room estimate
 
 
 @dataclass(frozen=True)
@@ -230,7 +231,7 @@ def identify_early(samples, source_gain=None):
                          data[-1].time, len(train)+len(holdout)), "Early heating response validated"
 
 
-def identify(samples, previous=None, source_gain=None):
+def identify(samples, previous=None, source_gain=None, *, scores=None):
     """Return accepted candidate and human-readable status. At least 48h required."""
     data = sorted(samples, key=lambda s: s.time)
     if source_gain:
@@ -354,9 +355,11 @@ def identify(samples, previous=None, source_gain=None):
     # Holdout must include both heating states and enough temperature response.
     heat = [x[0] for x, _ in holdout]
     gates=[]
+    if scores is not None:
+        scores.update(rmse=math.sqrt(error), improvement=improvement, windows=len(holdout))
     if max(heat)-min(heat)<.5:gates.append("not enough independent heating variation")
     if improvement<.25:gates.append(f"prediction improvement {improvement:.0%} is below 25%")
-    if math.sqrt(error)>.6:gates.append(f"temperature-rate error {math.sqrt(error):.2f} °C/h exceeds 0.60 °C/h")
+    if math.sqrt(error)>.6:gates.append(f"temperature-rate error {math.sqrt(error):.3f} °C/h exceeds 0.60 °C/h")
     if gates:
         return None, "Rejected: held-out prediction did not meet quality gates ("+"; ".join(gates)+")"
     candidate = ThermalModel(*coefficients[:3], float(delay), math.sqrt(error), improvement,

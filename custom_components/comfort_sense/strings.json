@@ -46,6 +46,7 @@
         "data": {
           "name": "Room name",
           "temperature_sensors": "Temperature sensors",
+          "temperature_calculation": "Temperature calculation",
           "occupancy_sensors": "Occupancy sensors (any On)",
           "target": "Comfort target",
           "tuning_mode": "Room PID tuning mode",
@@ -254,6 +255,7 @@
         "data": {
           "name": "Room name",
           "temperature_sensors": "Temperature sensors",
+          "temperature_calculation": "Temperature calculation",
           "occupancy_sensors": "Occupancy sensors (any On)",
           "target": "Comfort target",
           "tuning_mode": "Room PID tuning mode",

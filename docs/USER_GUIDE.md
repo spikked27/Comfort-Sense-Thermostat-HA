@@ -10,8 +10,23 @@
 | **Average** | Controls the equal-room mean through Average's own PID. A room with three sensors has the same weight as a room with one. |
 | **A room name** | Pins that room. Losing all its valid temperature readings suppresses heating instead of silently choosing another room. |
 
-Each room uses the median of its valid sensors. Stale or unavailable readings are
-excluded. All rooms still receive heat together because there is one shared relay.
+### Use more than one thermometer in a room
+
+In **Comfort Sense → Rooms**, select the original temperature sensors. **Temperature calculation** appears when you select two or more. Choose either the individual sensors or a helper that combines them. Selecting both counts the same readings twice.
+
+| Calculation | When to use it |
+|---|---|
+| **Adaptive** | One device changes frequently and another updates in steps. The faster device helps track changes, while the middle reading anchors the estimate. This is the default for new rooms. |
+| **Average** | Every valid reading should contribute equally. |
+| **Median** | At least three devices report and one sometimes reads too high or low. With two, the result equals Average. Existing multi-sensor rooms keep this setting when upgrading. |
+
+If the sensors stay at least 2.7°F (1.5°C) apart for 30 minutes, check their placement or compare them side by side. Adaptive cannot determine which thermometer is calibrated correctly. The room uses the remaining valid inputs during an outage. Learning pauses for incomplete readings. A room with one valid sensor uses its value directly.
+
+**Learning** compares raw and adaptive prediction error on paired data when both fits can be scored. A lower number means the model predicted the rate of temperature change more accurately. It does not measure thermometer accuracy or guarantee smaller setpoint errors.
+
+To switch from a Home Assistant Min/Max mean or median with two sensors, replace the helper in that room with both original sensors in a single save. Keep the helper available during the change. Comfort Sense checks for matching history automatically and leaves the helper intact. Without suitable Recorder history it learns from new readings.
+
+All rooms on a shared relay still receive heat together. If an automatic room is cold and still learning, it can temporarily use part of the validated Average outdoor compensation. A sustained drop may start a requested pulse earlier. **Heat demand** shows temporary support and early starts in its attributes.
 
 ## Temperature and presets
 

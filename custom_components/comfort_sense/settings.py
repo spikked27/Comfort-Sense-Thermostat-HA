@@ -58,6 +58,15 @@ def validate(config):
         if not isinstance(room["solar_sensor"],str) or room["solar_sensor"] and not room["solar_sensor"].startswith("sensor."):
             raise ValueError("Select a room illuminance sensor")
         room.setdefault("tuning_mode", "auto")
+        sensors = room.get("temperature_sensors")
+        if (not isinstance(sensors, list) or not sensors or
+                any(not isinstance(s, str) or not s.startswith("sensor.") for s in sensors)
+                or len(sensors) != len(set(sensors))):
+            raise ValueError("Choose distinct temperature sensors")
+        # Upgrades retain their original calculation. New rooms opt into adaptive blending.
+        room.setdefault("temperature_calculation", "median" if len(sensors) > 1 else "adaptive")
+        if room["temperature_calculation"] not in ("adaptive", "average", "median"):
+            raise ValueError("Choose adaptive, average or median temperature")
         for key, default, high in [("kp", 0.2, 2), ("ki", 0.000035, 0.001), ("kd", 0.0, 3600)]:
             room.setdefault(key, default)
             if not math.isfinite(float(room[key])) or not 0 <= room[key] <= high:
@@ -68,8 +77,6 @@ def validate(config):
             raise ValueError("Room names must be unique")
         ids.add(room["id"])
         names.add(room["name"])
-        if not room.get("temperature_sensors"):
-            raise ValueError("Every room needs a temperature sensor")
     heat_sources = config["heat_sources"]
     if not isinstance(heat_sources, list) or len(heat_sources) > HEAT_SOURCE_LIMIT:
         raise ValueError(f"Choose up to {HEAT_SOURCE_LIMIT} other heat sources")

@@ -44,6 +44,32 @@ async def test_panel_assets_and_admin_snapshot(hass,hass_client,hass_ws_client):
     assert panels["comfort-sense"]["require_admin"]
 
 
+async def test_console_adaptive_temperature_and_helper_identity(hass):
+    from homeassistant.helpers import entity_registry as er
+    from custom_components.comfort_sense.temperature_history import compatible_pairs
+    entry=await setup(hass)
+    helper=MockConfigEntry(domain="min_max",data={},options={"type":"mean"})
+    helper.add_to_hass(hass)
+    entity=er.async_get(hass).async_get_or_create("sensor","min_max","old-mean",config_entry=helper)
+    inputs=["sensor.room","sensor.slow"]
+    hass.states.async_set("sensor.slow","16",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set(entity.entity_id,"18",{"entity_id":inputs,"unit_of_measurement":"°C"})
+    shown=snapshot(hass)["entries"][0]["config"]
+    shown["rooms"][0].update(temperature_sensors=inputs,temperature_calculation="adaptive")
+    new=checked_config(hass,entry,shown,str(hass.config.units.temperature_unit))
+    hass.config_entries.async_update_entry(entry,options=new)
+    await hass.async_block_till_done()
+    rt=hass.data[DOMAIN][entry.entry_id]
+    old={"signatures":{"room":["switch.heat","sensor.outside",[entity.entity_id]]}}
+    assert compatible_pairs(rt,old)=={"room"}
+    assert snapshot(hass)["entries"][0]["rooms"][0]["temperature_input"]["method"]=="adaptive"
+    assert rt.room_data["room"]["temperature"]==18
+    assert hass.states.get(entity.entity_id).state=="18"
+    shown["rooms"][0]["temperature_sensors"]=["sensor.room","sensor.room"]
+    with pytest.raises(ValueError):
+        checked_config(hass,entry,shown,str(hass.config.units.temperature_unit))
+
+
 async def test_console_rejects_non_admin_reads_and_writes(hass,hass_ws_client,hass_read_only_user):
     entry=await setup(hass)
     refresh=await hass.auth.async_create_refresh_token(hass_read_only_user,client_id="https://console-test.invalid/")

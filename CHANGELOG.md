@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.9a1
+
+- Select multiple temperature sensors in **Comfort Sense → Rooms**. New rooms use Adaptive to follow faster changes and soften delayed sensor jumps. Average and Median are available. Existing multi-sensor rooms keep Median on upgrade.
+- See which sensor supplies the trend, persistent disagreements, and raw versus adaptive prediction errors in the console. A verified two-sensor HA mean or median can contribute matching history when switching to the original sensors. The helper stays intact.
+- While a room is learning, automatic control can borrow a limited outdoor baseline from the validated Average model. A sustained drop below target can bring a small heat request forward. The controller counts that heat toward future demand and respects the existing minimum on and off times.
+- Restart Home Assistant after installing, then refresh the console. Review the [room setup guide](docs/USER_GUIDE.md#choose-which-rooms-matter) before changing sensor assignments.
+
 ## 0.9.8a4
 
 - The heating target on Full, Medium and Compact cards responds to each + or − tap immediately. **Setting…** appears until Home Assistant confirms the change.

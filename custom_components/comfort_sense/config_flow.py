@@ -44,12 +44,16 @@ def system_schema(config,unit="°C"):
 
 def room_schema(room=None,unit="°C"):
     r=room or {}
-    return vol.Schema({
+    fields = {
         vol.Required("name",default=r.get("name","")):str,
         vol.Required("temperature_sensors",default=r.get("temperature_sensors",[])):entity("sensor",True),
         vol.Optional("occupancy_sensors",default=r.get("occupancy_sensors",[])):entity("binary_sensor",True),
         vol.Required("tuning_mode",default=r.get("tuning_mode","auto")):vol.In({"auto":"Automatic validated room tuning","manual":"Manual PID gains"}),
-    })
+    }
+    if len(r.get("temperature_sensors", [])) > 1:
+        fields[vol.Optional("temperature_calculation", default=r.get("temperature_calculation","adaptive"))] = vol.In(
+            {"adaptive":"Adaptive","average":"Average","median":"Median"})
+    return vol.Schema(fields)
 
 
 def source_choices(config):
@@ -149,6 +153,8 @@ class Editor:
                 room={**(existing or {}),**user_input,"id":self.editing or uuid.uuid4().hex,
                       "name":user_input["name"].strip(),"occupancy_sensors":user_input.get("occupancy_sensors",[]),
                       "target":self.config["comfort_temperature"]}
+                if not existing or len(existing["temperature_sensors"]) < 2:
+                    room.setdefault("temperature_calculation", "adaptive")
                 rooms=[r for r in self.config.get("rooms",[]) if r["id"]!=self.editing]+[room]
                 if not room["name"]:raise ValueError("Room name required")
                 validate({**self.config,"rooms":rooms})

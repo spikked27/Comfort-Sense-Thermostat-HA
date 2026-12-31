@@ -20,9 +20,25 @@ The minimum stays in minutes when reaction time changes, and cannot exceed the
 history window. Confirmed home absence selects
 Away independently. Every ordinary source uses the single thermostat comfort setpoint.
 
-A room uses the median of valid temperature readings (the midpoint for an even
-number). This resists one outlier when at least three independent sensors are
-available. Unknown, unavailable, nonfinite, implausible, missing-unit, and stale
+A room can use an arithmetic mean, median or adaptive estimate. Adaptive starts
+at the median, which is the midpoint of two readings. After four changes per
+candidate in a day, a sensor with a typical interval at least 1.5 times faster
+than the next can supply a trend. With three or more devices a trend candidate
+must be within 1°C of the median. Each change averages the new median with the
+previous estimate plus half the trend sensor's change. The estimate stays within
+0.6°C of the median and can briefly fall outside the current sensor range.
+Unchanged inputs shed any residual offset between minutes 40 and 60.
+Input loss or recovery resets the estimate. Room guards see the unfiltered
+measurement and the absolute high limit still checks every valid reading.
+
+The optional transition from a two-input Min/Max mean or median checks the
+entity registry, members and controller signatures. Recorder replay uses only
+readings available at or before each saved observation. At least 97% of the
+observations in up to eight days must reproduce the helper within 0.02°C.
+The two fits are scored independently on paired samples under the same validation
+rules. Only the adaptive candidate can be applied in Adaptive mode.
+
+Unknown, unavailable, nonfinite, implausible, missing-unit, and stale
 readings are excluded. The default freshness allowance is three hours; choose a
 limit consistent with sensor report intervals. `last_reported` includes unchanged
 readings on supported HA versions. A template that keeps republishing stale upstream
@@ -31,6 +47,22 @@ data cannot be diagnosed automatically; prefer physical sensor entities.
 Room controllers use their own measurements. The algorithm never differentiates a
 temperature that abruptly switches from one room to another. This removes source
 changes as false temperature slopes. A single room uses its room PID. An occupancy group uses a dedicated PID on the mean measurement, with conservative P/I/D from member controllers and reset history after a membership change. Manual room selection gives that room full priority.
+
+## Falling room temperature
+
+For one automatic room below target without a current full model, a validated,
+applied Average model can supply 75% of its outdoor baseline, capped at 25 duty
+percentage points. Support tapers to zero across the last 0.2°C below target.
+Both raw and control temperatures must be low. A rising trend, meaningful solar
+or other heat input, missing room readings, active preheat or protection blocks
+this support.
+
+With at least ten minutes of trend history, a net drop of at least 0.05°C,
+no meaningful rebound and a projected deficit of 0.2°C, an automatic room
+can spend positive relay credit before it has accumulated a full minimum run.
+Cooling alone cannot start a zero-demand relay. The controller waits for the
+minimum off time and the estimated delivery delay (bounded to 10–60 minutes).
+The minimum run still applies and any extra runtime is debited from later pulses.
 
 ## Dedicated Average controller
 
