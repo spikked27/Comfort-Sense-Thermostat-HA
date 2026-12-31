@@ -141,9 +141,6 @@ def snapshot(hass):
             if temperature is None:issue("error",f"{room['name']}: no temperature","Check the selected sensors before heating can follow this room.","rooms")
             if data.get("occupancy_unavailable"):issue("warning",f"{room['name']}: occupancy unavailable","Room selection may fall back to the average.","rooms")
             inputs=data.get("temperature_input",{})
-            if inputs.get("persistent_difference"):
-                issue("warning",f"{room['name']}: temperature sensors disagree",
-                      f"Readings have stayed at least {display_rate(1.5,unit):.1f}{unit} apart for 30 minutes. Check placement or calibration.","rooms")
             rooms.append({"id":room["id"],"temperature":display_temperature(temperature,unit) if temperature is not None else None,
                 "temperature_input":inputs,
                 "comparison":runtime.blend_scores.get(room["id"],{}) if runtime else {},

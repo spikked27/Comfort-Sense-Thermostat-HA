@@ -64,6 +64,10 @@ async def test_console_adaptive_temperature_and_helper_identity(hass):
     assert compatible_pairs(rt,old)=={"room"}
     assert snapshot(hass)["entries"][0]["rooms"][0]["temperature_input"]["method"]=="adaptive"
     assert rt.room_data["room"]["temperature"]==18
+    rt.room_data["room"]["temperature_input"]["persistent_difference"]=True
+    view=snapshot(hass)["entries"][0]
+    assert view["rooms"][0]["temperature_input"]["spread_c"]==4
+    assert not any("disagree" in issue["title"] for issue in view["issues"])
     assert hass.states.get(entity.entity_id).state=="18"
     shown["rooms"][0]["temperature_sensors"]=["sensor.room","sensor.room"]
     with pytest.raises(ValueError):
