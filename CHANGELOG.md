@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.9a4
+
+- Home Assistant now awaits the thermostat shutdown handler on its event loop. This fixes a thread error that could skip the final save of learned models and controller state.
+- The last accepted gains survive a shutdown during an automatic tuning trial. The next run starts a fresh evaluation.
+- Includes the integral and tuning improvements from 0.9.9a3. Restart Home Assistant after installation. The outgoing version may still log the previous shutdown error during this upgrade.
+
 ## 0.9.9a3
 
 - Automatic P/I changes now preserve accumulated temperature error. A separate, temporary adjustment smooths the change in heat demand and fades after the learned delivery delay.
