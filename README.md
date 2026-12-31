@@ -46,7 +46,7 @@ You can also pin a room or use the whole-home average.
 |---|---|
 | **Room-aware comfort** | One thermostat target follows the most occupied room or equally averages rooms within an adjustable occupancy tolerance. |
 | **A proper Average mode** | An equal-room average has its own PID controller and tuning settings, including in Away mode. |
-| **Your choice of tuning** | Automatic validated tuning by default, with larger initial adjustments and smaller refinements as tracking improves; optional manual tuning for each room and Average. |
+| **Your choice of tuning** | Automatic tuning uses larger initial steps and smaller adjustments as tracking improves. It preserves accumulated error through gain changes and checks each trial before refitting. Manual tuning is available for each room and Average. |
 | **PID memory and diagnostics** | Keep maintenance compensation on target increases; safely recover it after brief restarts. Download P/I/D diagnostics without extra controls. |
 | **Learning for slow heat** | Learns from ordinary heating, rather than forcing a rapid on/off autotune experiment. |
 | **Multiple sensors in one room** | Select Adaptive, Average or Median in Rooms. See the mean or median and the spread between sensors. Adaptive follows quicker changes and smooths delayed readings. Compare prediction errors in Learning. |

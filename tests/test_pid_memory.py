@@ -91,6 +91,23 @@ class RuntimeMemoryTests(unittest.IsolatedAsyncioTestCase):
         self.r.pids["_average"].integral=0.9
         self.assertEqual(self.r.saved()["pid_memory"]["integral"],0.5)
 
+    async def test_short_restart_preserves_and_ages_transfer_separately(self):
+        saved=await self.prepare_average()
+        saved["pid_memory"]["gain_transfer"]=[-.08,120,4500]
+        self.advance(60)
+        restored=runtime.Runtime(self.hass,self.entry)
+        restored.store.data=saved
+        await restored.start()
+        pid=restored.pids["_average"]
+        self.assertAlmostEqual(pid.integral,saved["pid_memory"]["integral"],delta=.002)
+        self.assertEqual(pid.transfer_state(),[-.08,60,4500])
+        self.assertFalse(restored.proposed)
+        await restored.stop()
+        for bad in ([],[.51,0,4500],[.2,5,float("nan")],[.2,-120,4500],[.1,0,1]):
+            clean=runtime.PID()
+            clean.restore_transfer(bad,30,20)
+            self.assertEqual(clean.transfer,0)
+
     async def test_off_erases_saved_bias_and_group_or_source_changes_reject_it(self):
         saved=await self.prepare_average()
         await self.r.change(mode="off")

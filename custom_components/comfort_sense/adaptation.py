@@ -36,6 +36,10 @@ class AdaptivePID:
     def stage(self):
         return "fine_tuning" if self.stable_seconds >= 14400*math.log(10) else "refining" if self.stable_seconds >= 7200 else "establishing"
 
+    @property
+    def evaluating(self):
+        return bool(self._trial)
+
     def pause(self):
         # Retain learned gains and confidence, never interpret a gap as control.
         self._window.clear()
@@ -51,13 +55,10 @@ class AdaptivePID:
         """Move towards an accepted model once per new hour of observations."""
         if evidence_time <= 0 or self.last_evidence and evidence_time - self.last_evidence < 3600:
             return None
-        if self._trial:
-            if self.base_gains and all(math.isclose(a,b,rel_tol=.01,abs_tol=1e-9)
-                                       for a,b in zip(recommended,self.base_gains)):
-                self.last_evidence = evidence_time
-                return None
-            # Do not combine a feedback experiment with a changing model tune.
-            current = self.pause()
+        if self.evaluating:
+            # A new hourly fit can arrive before a slow relay has delivered
+            # enough heat to evaluate the previous change. Keep that comparison intact.
+            return None
         self.base_gains = tuple(recommended)
         self.gains = tuple(current)
         target = (min(2, recommended[0]*self.gain_scale), min(.001, recommended[1]*self.gain_scale), 0.0)
@@ -124,7 +125,11 @@ class AdaptivePID:
         score = mae + max(0, -window["low"]-.15)*.5
         self._window = dict(window, seconds=0.0, error=0.0, absolute=0.0, low=math.inf, high=-math.inf,
                             first=temperature, latest=temperature, on=False, off=False, duty=0.0, crossings=0)
-        if self._trial and has_heat:
+        if self._trial and not has_heat:
+            rollback = self.pause()
+            self.reason = "Incomplete heating cycle; restored the accepted tune"
+            return rollback
+        if self._trial:
             trial, self._trial = self._trial, {}
             if score <= trial["score"]*.95 or mae <= .15 and max(abs(window["low"]),abs(window["high"])) <= .3:
                 self.reason = "Confirmed tracking improvement; keeping automatic adjustment"

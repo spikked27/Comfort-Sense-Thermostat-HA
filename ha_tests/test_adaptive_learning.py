@@ -49,6 +49,21 @@ async def test_manual_choice_cannot_be_overwritten_by_pending_trial_rollback(has
     assert r.config["rooms"][0]["tuning_mode"] == "manual"
 
 
+async def test_automatic_gain_transfer_is_separate_in_diagnostics(hass):
+    from custom_components.comfort_sense.diagnostics import async_get_config_entry_diagnostics
+    entry, r = await setup(hass)
+    p = r.pids["a"]
+    p.update(19.5, 20, 0, .25)
+    previous = p.integral
+    p.tune(p.kp+.1, p.ki*.8, transfer_delay=1200)
+    p.update(19.5, 20, 30, .25)
+    report = await async_get_config_entry_diagnostics(hass,entry)
+    row = report["controllers"]["room_1"]
+    assert row["terms"]["gain_transfer"] == pytest.approx(-.05)
+    assert row["stored_integral"] > previous
+    assert row["terms"]["transfer_hold_seconds"] == 1170
+
+
 async def test_sensor_reports_refinement_bound_in_its_attributes(hass):
     entry, r = await setup(hass)
     seed(r)
