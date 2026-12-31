@@ -39,8 +39,12 @@ async def async_setup_entry(hass, entry):
     runtime = Runtime(hass, entry)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
     await runtime.start()
-    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP,
-        lambda event: hass.async_create_task(runtime.stop())))
+
+    async def async_stop(event):
+        """Let Home Assistant track the final state save on its event loop."""
+        await runtime.stop()
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, async_stop))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(reload_entry))
     return True

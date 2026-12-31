@@ -38,6 +38,24 @@ async def test_refined_gains_survive_real_reload_without_changing_manual_room(ha
     assert restored.pids["b"].kp == .13
 
 
+async def test_stop_event_saves_accepted_gains_during_trial(hass, monkeypatch):
+    # Isolate the integration's stop event while exercising real HA bus dispatch.
+    event = "comfort_sense_test_stop"
+    monkeypatch.setattr("custom_components.comfort_sense.EVENT_HOMEASSISTANT_STOP", event)
+    _, r = await setup(hass, shadow=True)
+    a = seed(r)
+    accepted = a.gains
+    a._trial = {"gains": accepted, "scale": a.gain_scale, "score": .3}
+    a.gains = (accepted[0]*1.1, accepted[1]*1.1, 0)
+    a.gain_scale *= 1.1
+    hass.bus.async_fire(event)
+    await hass.async_block_till_done()
+    assert r.closed
+    state = await r.store.async_load()
+    assert state["adaptation"]["a"]["gains"] == pytest.approx(accepted)
+    assert state["adaptation"]["a"]["gain_scale"] == pytest.approx(1.5)
+
+
 async def test_manual_choice_cannot_be_overwritten_by_pending_trial_rollback(hass):
     entry, r = await setup(hass)
     a = seed(r)
